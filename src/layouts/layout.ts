@@ -425,17 +425,41 @@ export class Paperspace extends Layout {
   /**
    * Add a new `Viewport` entity.
    *
-   * PORT: needs the VIEWPORT entity (phase 5).
+   * Viewport `status`:
+   *
+   *   - -1 is on, but is fully off-screen, or is one of the viewports that is
+   *     not active because the $MAXACTVP count is currently being exceeded.
+   *   - 0 is off
+   *   - any value>0 is on and active. The value indicates the order of
+   *     stacking for the viewports, where 1 is the "active viewport", 2 is the
+   *     next, ...
    */
   addViewport(
-    _center: UVec,
-    _size: readonly [number, number],
-    _viewCenterPoint: UVec,
-    _viewHeight: number,
-    _status = 2,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs VIEWPORT, phase 5");
+    center: UVec,
+    size: readonly [number, number],
+    viewCenterPoint: UVec,
+    viewHeight: number,
+    status = 2,
+    dxfattribs?: Record<string, unknown>,
+  ): ViewportLike {
+    const [width, height] = size;
+    const attribs: Record<string, unknown> = {
+      center, // center in paperspace
+      width, // width in paperspace
+      height, // height in paperspace
+      status,
+      layer: "VIEWPORTS",
+      // use separated layer to turn off for plotting
+      view_center_point: viewCenterPoint, // in modelspace
+      view_height: viewHeight, // in modelspace
+      ...(dxfattribs ?? {}),
+    };
+    const viewport = this.newEntity(
+      "VIEWPORT",
+      attribs,
+    ) as unknown as ViewportLike;
+    viewport.dxf.id = this.getNextViewportId();
+    return viewport;
   }
 
   getNextViewportId(): number {
@@ -455,15 +479,37 @@ export class Paperspace extends Layout {
   }
 
   /**
-   * Reset the main viewport of this paper space layout.
+   * Reset the main viewport of this paper space layout to the given values, or
+   * reset them to the default values, deduced from the paper settings. Creates
+   * a new main viewport if none exist.
    *
-   * PORT: needs the VIEWPORT entity (phase 5).
+   * Ezdxf does not create a main viewport by default, because CAD applications
+   * don't require one.
+   *
+   * @param center center of the viewport in paper space units
+   * @param size viewport size as (width, height) tuple in paper space units
    */
   resetMainViewport(
-    _center: UVec | null = null,
-    _size: UVec | null = null,
-  ): never {
-    throw new Error("PORT: needs VIEWPORT, phase 5");
+    center: UVec | null = null,
+    size: readonly [number, number] | null = null,
+  ): ViewportLike {
+    let viewport = this.mainViewport();
+    if (viewport === null) {
+      viewport = this.addNewMainViewport();
+    }
+    const [defaultCenter, defaultSize] = this.defaultViewportConfig();
+    if (center === null) {
+      center = defaultCenter;
+    }
+    if (size === null) {
+      size = defaultSize;
+    }
+
+    viewport.dxf.center = center;
+    const [width, height] = size;
+    viewport.dxf.width = width;
+    viewport.dxf.height = height;
+    return viewport;
   }
 
   defaultViewportConfig(): [
@@ -508,13 +554,29 @@ export class Paperspace extends Layout {
     return [center, [vpWidth, vpHeight]];
   }
 
-  /**
-   * Add a new main viewport.
-   *
-   * PORT: needs the VIEWPORT entity (phase 5).
-   */
-  addNewMainViewport(): never {
-    throw new Error("PORT: needs VIEWPORT, phase 5");
+  /** Add a new main viewport. */
+  addNewMainViewport(): ViewportLike {
+    const [center, size] = this.defaultViewportConfig();
+    const vpHeight = size[1];
+    // create 'main' viewport
+    const mainViewport = this.addViewport(
+      center, // no influence to 'main' viewport?
+      size, // I don't get it, just use paper size!
+      center, // same as center
+      vpHeight, // view height in paper space units
+      1, // main viewport
+    );
+    if (this.entitySpace.length > 1) {
+      // move main viewport to index 0 of entity space
+      const vp = this.entitySpace.pop();
+      // assert _vp is main_viewport
+      this.entitySpace.insert(0, vp);
+    }
+
+    mainViewport.dxf.id = 1; // set as main viewport
+    mainViewport.dxf.flags = 557088; // AutoCAD default value
+    this.setCurrentViewportHandle(mainViewport.dxf.handle as string);
+    return mainViewport;
   }
 
   setCurrentViewportHandle(handle: string): void {
@@ -657,11 +719,8 @@ export class Paperspace extends Layout {
     return [new Vec2(this.dxf.limmin as UVec), new Vec2(this.dxf.limmax as UVec)];
   }
 
-  /**
-   * PORT: needs the VIEWPORT entity (phase 5).
-   */
   pageSetupR12(
-    _opts: {
+    opts: {
       size?: readonly [number, number];
       margins?: readonly [number, number, number, number];
       units?: string;
@@ -669,8 +728,84 @@ export class Paperspace extends Layout {
       rotation?: number;
       scale?: number | readonly [number, number];
     } = {},
-  ): never {
-    throw new Error("PORT: needs VIEWPORT, phase 5");
+  ): void {
+    const size = opts.size ?? [297, 210];
+    const margins = opts.margins ?? [0, 0, 0, 0];
+    let units = opts.units ?? "mm";
+    const rotation = opts.rotation ?? 0;
+    const scale = opts.scale ?? 16;
+
+    // remove existing viewports
+    for (const viewport of this.viewports()) {
+      this.deleteEntity(viewport as unknown as DXFGraphic);
+    }
+
+    if (![0, 1, 2, 3].includes(rotation)) {
+      throw new const_.DXFValueError("Valid rotation values: 0-3");
+    }
+
+    let scaleNum: number;
+    let scaleDenom: number;
+    if (typeof scale === "number") {
+      [scaleNum, scaleDenom] = const_.STD_SCALES[scale] ?? [1, 1];
+    } else {
+      [scaleNum, scaleDenom] = scale as readonly [number, number];
+    }
+
+    if (scaleNum === 0) {
+      throw new const_.DXFValueError("Scale numerator can't be 0.");
+    }
+    if (scaleDenom === 0) {
+      throw new const_.DXFValueError("Scale denominator can't be 0.");
+    }
+
+    const scaleFactor = scaleDenom / scaleNum;
+
+    // TODO: don't know how to set inch or mm mode in R12
+    units = units.toLowerCase();
+    if (units.startsWith("inch")) {
+      // Inches
+    } else if (units === "mm") {
+      // MM
+    } else {
+      throw new const_.DXFValueError('Supported units: "mm" and "inch"');
+    }
+
+    // all viewport parameters are scaled paper space units
+    const paperUnits = (value: number): number => value * scaleFactor;
+
+    const marginTop = paperUnits(margins[0]);
+    const marginRight = paperUnits(margins[1]);
+    const marginBottom = paperUnits(margins[2]);
+    const marginLeft = paperUnits(margins[3]);
+    const paperWidth = paperUnits(size[0]);
+    const paperHeight = paperUnits(size[1]);
+    this.doc.header.set("$PLIMMIN", [0, 0]);
+    this.doc.header.set("$PLIMMAX", [paperWidth, paperHeight]);
+    this.doc.header.set("$PEXTMIN", [0, 0, 0]);
+    this.doc.header.set("$PEXTMAX", [paperWidth, paperHeight, 0]);
+
+    // printing area
+    const printableWidth = paperWidth - marginLeft - marginRight;
+    const printableHeight = paperHeight - marginBottom - marginTop;
+
+    // AutoCAD viewport (window) size
+    const vpWidth = paperWidth * 1.1;
+    const vpHeight = paperHeight * 1.1;
+
+    // center of printing area
+    const center: [number, number] = [printableWidth / 2, printableHeight / 2];
+
+    // create 'main' viewport
+    const mainViewport = this.addViewport(
+      center, // no influence to 'main' viewport?
+      [vpWidth, vpHeight], // I don't get it, just use paper size!
+      center, // same as center
+      vpHeight, // view height in paper space units
+      1, // main viewport
+    );
+    mainViewport.dxf.id = 1; // set as main viewport
+    mainViewport.dxf.render_mode = 1000; // AutoDesk default (view mode?)
   }
 
   /** Returns paper limits in plot paper units (DXF R12). */

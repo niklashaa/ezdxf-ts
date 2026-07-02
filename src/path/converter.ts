@@ -35,6 +35,7 @@ import { Solid, Trace, Face3d } from "../entities/solid.js";
 import { Image, Wipeout } from "../entities/image.js";
 import { Hatch } from "../entities/hatch.js";
 import { MPolygon } from "../entities/mpolygon.js";
+import { Viewport } from "../entities/viewport.js";
 import type { DXFPolygon } from "../entities/polygon.js";
 import type { DXFGraphic } from "../entities/dxfgfx.js";
 import {
@@ -71,8 +72,6 @@ export interface MakePathOptions {
 // make_path resolves an explicit dispatch table keyed on `entity.dxftype()`.
 // Aliased dxftypes mirror the upstream `@make_path.register` chains:
 //   SPLINE/HELIX, SOLID/TRACE/3DFACE, IMAGE/WIPEOUT, HATCH/MPOLYGON.
-// The upstream VIEWPORT registration is intentionally omitted here — the
-// VIEWPORT entity is not ported yet (a later bundle re-adds it).
 type MakePathHandler = (entity: DXFGraphic, opts: MakePathOptions) => Path;
 
 const DISPATCH: Record<string, MakePathHandler> = {
@@ -91,6 +90,7 @@ const DISPATCH: Record<string, MakePathHandler> = {
   WIPEOUT: (e) => fromImage(e as Wipeout),
   HATCH: (e, o) => fromHatchEntity(e as Hatch, o),
   MPOLYGON: (e, o) => fromHatchEntity(e as MPolygon, o),
+  VIEWPORT: (e, o) => fromViewport(e as Viewport, o),
 };
 
 /**
@@ -213,6 +213,29 @@ function fromQuadrilateral(solid: Solid | Trace | Face3d): Path {
 
 function fromImage(image: Image | Wipeout): Path {
   return fromVertices(image.boundaryPathWcs(), true);
+}
+
+function fromViewport(vp: Viewport, opts: MakePathOptions): Path {
+  if (vp.hasExtendedClippingPath) {
+    const handle = vp.dxf.clipping_boundary_handle as string;
+    if (handle !== "0" && vp.doc) {
+      // exist
+      const db = vp.doc.entitydb as unknown as {
+        get(handle: string): DXFGraphic | undefined;
+      };
+      if (db) {
+        // exist
+        // Many DXF entities can define a clipping path:
+        const clippingEntity = db.get(handle);
+        if (clippingEntity) {
+          // exist
+          return makePath(clippingEntity as unknown as DXFGraphic, opts);
+        }
+      }
+    }
+  }
+  // Return bounding box:
+  return fromVertices(vp.clippingRectCorners(), true);
 }
 
 function fromHatchEntity(hatch: Hatch | MPolygon, _opts: MakePathOptions): Path {

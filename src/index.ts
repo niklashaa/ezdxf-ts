@@ -64,3 +64,11 @@ export * as math from "./math/index.js";
 export * as colors from "./colors.js";
 export * as transform from "./transform.js";
 export * as explode from "./explode.js";
+export * as disassemble from "./disassemble.js";
+// `bboxRoot.ts` mirrors upstream `ezdxf.bbox`; exposed under its upstream name.
+export * as bbox from "./bboxRoot.js";
+export * as select from "./select.js";
+export * as zoom from "./zoom.js";
+export * as reorder from "./reorder.js";
+export * as upright from "./upright.js";
+export * as fonts from "./fonts/index.js";

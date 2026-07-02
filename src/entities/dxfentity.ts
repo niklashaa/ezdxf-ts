@@ -572,7 +572,7 @@ export class DXFEntity implements NamespaceEntity {
     const xdict = this.extensionDict;
     // Don't use None check: an empty extension dict is falsy but present.
     if (xdict !== undefined && xdict.isAlive) {
-      return xdict.dictionary.is_alive;
+      return xdict.dictionary.isAlive;
     }
     return false;
   }

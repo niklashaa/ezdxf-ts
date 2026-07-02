@@ -134,8 +134,7 @@ describe("layout (shared module doc)", () => {
     );
   });
 
-  // PORT: page_setup() adds the "main" viewport entity — needs VIEWPORT (phase 5).
-  it.skip("create layout — page_setup adds a viewport (needs VIEWPORT, phase 5)", () => {
+  it("create layout — page_setup adds a viewport", () => {
     const layout = doc.layouts.new("ezdxf2");
     layout.pageSetup();
     expect(layout.length).toBe(1);

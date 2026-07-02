@@ -51,6 +51,11 @@ function parseEdgeKey(key: string): Edge {
   return [Number(key.slice(0, comma)), Number(key.slice(comma + 1))];
 }
 
+/** Structural view of the DXF `Mesh` entity returned by `layout.addMesh`. */
+export interface MeshEntityLike {
+  editData(callback: (data: { vertices: Vec3[]; faces: Face[] }) => void): void;
+}
+
 /** Minimal layout interface used by the `render_*` methods. */
 export interface GenericLayoutType {
   addLine(start: UVec, end: UVec, dxfattribs?: Record<string, unknown>): unknown;
@@ -64,6 +69,7 @@ export interface GenericLayoutType {
       dxfattribs?: Record<string, unknown>,
     ): void;
   };
+  addMesh(dxfattribs?: Record<string, unknown>): MeshEntityLike;
 }
 
 /** Structural mesh source (`MeshBuilder` or a DXF `Mesh` entity). */
@@ -594,19 +600,30 @@ export class MeshBuilder {
     }
   }
 
-  /**
-   * Render mesh as `Mesh` entity into `layout`.
-   *
-   * PORT: guarded — the DXF MESH entity (and its `edit_data()`) is not ported
-   * yet (D-mesh); `layout.add_mesh` is a stub.
-   */
+  /** Render mesh as `Mesh` entity into `layout`. */
   renderMesh(
-    _layout: unknown,
-    _dxfattribs?: Record<string, unknown>,
-    _matrix?: Matrix44,
-    _ucs?: UCS,
-  ): never {
-    throw new Error("PORT: needs MESH entity, D-mesh");
+    layout: GenericLayoutType,
+    dxfattribs?: Record<string, unknown>,
+    matrix?: Matrix44,
+    ucs?: UCS,
+  ): MeshEntityLike {
+    const attribs = dxfattribs ? { ...dxfattribs } : {};
+    let vertices: Iterable<Vec3> = this.vertices;
+    if (matrix !== undefined) {
+      vertices = matrix.transformVertices(this.vertices);
+    }
+    if (ucs !== undefined) {
+      vertices = ucs.pointsToWcs(vertices);
+    }
+    const mesh = layout.addMesh(attribs);
+    const vertexList = [...vertices];
+    mesh.editData((data) => {
+      // data will be copied at setting in editData()
+      // ignore edges and creases!
+      data.vertices = vertexList;
+      data.faces = [...this.faces];
+    });
+    return mesh;
   }
 
   /** Render face normals as `Line` entities into `layout`. */

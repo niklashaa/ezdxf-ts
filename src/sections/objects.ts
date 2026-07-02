@@ -528,9 +528,16 @@ export class ObjectsSection {
     throw new Error("PORT: needs underlay entities, phase 5");
   }
 
-  // PORT: needs image/underlay entities, phase 5.
-  addGeodata(_owner = "0", _dxfattribs?: Record<string, unknown>): DXFObject {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+  /**
+   * Creates a new GeoData entity — it resides in the OBJECTS section and is
+   * linked to a layout by an extension dictionary in its BLOCK_RECORD.
+   * Requires DXF R2010+.
+   */
+  addGeodata(owner = "0", dxfattribs?: Record<string, unknown>): DXFObject {
+    return this.addDxfObjectWithReactor("GEODATA", {
+      ...(dxfattribs ?? {}),
+      owner,
+    });
   }
 
   /**

@@ -24,7 +24,7 @@ import { default_copy, type CopyStrategy } from "./copy.js";
 // (phase 4). Handle access goes through `dxf.handle`.
 export interface XDictDictionary {
   readonly dxf: { handle: string; owner: string };
-  is_alive: boolean;
+  isAlive: boolean;
   destroy(): void;
   get(key: string, def?: unknown): unknown;
   discard(key: string): void;
@@ -143,7 +143,7 @@ export class ExtensionDict {
     if (xdict === undefined || typeof xdict === "string") {
       return false;
     }
-    return xdict.is_alive;
+    return xdict.isAlive;
   }
 
   /** Update owner tag of underlying Dictionary object. Internal API. */

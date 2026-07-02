@@ -48,7 +48,7 @@ export { UCSTableEntry, acdb_ucs } from "./ucsentry.js";
 export { AppID, acdb_appid } from "./appid.js";
 export { Block, EndBlk, acdb_block_begin, acdb_block_end } from "./block.js";
 export { BlockRecord, acdb_blockrec } from "./blockrecord.js";
-// PORT: pending phase 5 — acad_proxy_entity.
+export { ACADProxyEntity } from "./acadProxyEntity.js";
 export { XRecord, Placeholder, VBAProject, SortEntsTable } from "./dxfobj.js";
 export {
   Dictionary,
@@ -82,7 +82,11 @@ export {
   acdb_table,
   acdb_table_style,
 } from "./acadTable.js";
-// PORT: pending phase 5/6 — spatial_filter.
+export {
+  SpatialFilter,
+  acdb_filter,
+  acdb_spatial_filter,
+} from "./spatialFilter.js";
 export { Line, acdb_line } from "./line.js";
 export { Point, acdb_point } from "./point.js";
 export { Circle, acdb_circle } from "./circle.js";
@@ -171,9 +175,29 @@ export { Pattern, PatternLine } from "./pattern.js";
 export { OLE2Frame } from "./oleframe.js";
 export { XLine, Ray, acdb_xline } from "./xline.js";
 export { Tolerance, acdb_tolerance } from "./tolerance.js";
+export { Helix, acdb_helix } from "./helix.js";
 export { Light, acdb_light } from "./light.js";
-// PORT: pending phase 5 — mesh,
-// dimension, leader, underlay, viewport, mline, mleader, helix,
+export {
+  GeoData,
+  MeshVertices,
+  EPSG_3395,
+  acdb_geo_data,
+} from "./geodata.js";
+export {
+  Mesh,
+  MeshData,
+  EdgeArray,
+  FaceList,
+  faceToArray,
+  createVertexArray,
+  createFaceList,
+  createEdgeArray,
+  createCreaseArray,
+  acdb_mesh,
+} from "./mesh.js";
+export { Viewport, acdb_viewport } from "./viewport.js";
+// PORT: pending phase 5 —
+// dimension, leader, underlay, mline, mleader,
 // region/body/3dsolid (acis), ...
 export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";
 export {

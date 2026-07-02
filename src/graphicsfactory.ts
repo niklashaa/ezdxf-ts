@@ -13,10 +13,8 @@
 // LWPOLYLINE, INSERT (blockref + auto_blockref), ATTDEF, POLYLINE family
 // (2d/3d/polymesh/polyface), MTEXT (+ all three column variants), SPLINE (+ the
 // control-frame / open / rational / cad helpers), HATCH, MPOLYGON, RAY, XLINE,
-// IMAGE and WIPEOUT. Still throwing `Error("PORT: needs <entity>, phase N")`
-// until its entity lands: add_mesh (MESH, D-mesh). The dimension helpers,
-// multileader/leader/mline helpers, underlay and ACIS helpers remain unported
-// (later waves).
+// IMAGE, WIPEOUT and MESH. The dimension helpers, multileader/leader/mline
+// helpers, underlay and ACIS helpers remain unported (later waves).
 //
 // PORT — `Drawing`: the concrete `Drawing` document lands in the next wave; `doc`
 // is typed against the structural `DrawingLike` interface defined and exported
@@ -69,6 +67,7 @@ import type {
   MPolygon,
   Ray,
   XLine,
+  Mesh,
 } from "./entities/index.js";
 import {
   makeStaticColumnsR2000,
@@ -943,9 +942,13 @@ export class CreatorInterface {
     return this.newEntity("MPOLYGON", attribs) as unknown as MPolygon;
   }
 
-  // PORT: add_mesh needs the MESH entity (phase 5).
-  addMesh(_dxfattribs?: Record<string, unknown>): never {
-    throw new Error("PORT: needs MESH, phase 5");
+  /** Add a {@link Mesh} entity. (requires DXF R2000) */
+  addMesh(dxfattribs?: Record<string, unknown>): Mesh {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("MESH requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    return this.newEntity("MESH", attribs) as unknown as Mesh;
   }
 
   /**

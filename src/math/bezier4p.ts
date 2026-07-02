@@ -352,7 +352,14 @@ export function* cubicBezierArcParameters(
   const deltaAngle = endAngle - startAngle;
   let arcCount: number;
   if (deltaAngle > 0) {
-    arcCount = Math.max(Math.ceil((deltaAngle / Math.PI) * 2.0), segments);
+    // PORT: tolerate 1-ULP noise in deltaAngle (e.g. a ~180° bulge arc whose
+    // paramSpan computes to PI+1ULP where CPython's operation order yields
+    // exactly PI) — without this the ceil emits an extra Bezier segment and
+    // control-vertex counts diverge from upstream.
+    arcCount = Math.max(
+      Math.ceil((deltaAngle / Math.PI) * 2.0 - 1e-12),
+      segments,
+    );
   } else {
     throw new Error("Delta angle from start- to end angle has to be > 0.");
   }
