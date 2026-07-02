@@ -56,7 +56,14 @@ export {
   DictionaryVar,
   acdb_dictionary,
 } from "./dictionary.js";
-// PORT: pending phase 4 — layout (DXFLayout), material.
+// PORT: pending phase 4 — layout (DXFLayout).
+export { Material, MaterialCollection, acdb_material } from "./material.js";
+export { ObjectCollection } from "./objectcollection.js";
+// PORT: mline/mleader/group modules are phase-5 stubs exporting only their
+// OBJECTS-section collections (the full entities land in phase 5).
+export { MLineStyleCollection } from "./mline.js";
+export { MLeaderStyleCollection } from "./mleader.js";
+export { GroupCollection } from "./dxfgroups.js";
 // PORT: pending phase 5/6 — idbuffer, sun, oleframe, spatial_filter,
 // visualstyle.
 export { Line, acdb_line } from "./line.js";

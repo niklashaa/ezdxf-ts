@@ -218,30 +218,87 @@ export class ExtensionDict {
     this.dictionary.linkDxfObject(name, obj);
   }
 
-  // --- OBJECTS-section creators, still stubbed until phase 4 W5 --------------
+  // --- OBJECTS-section creators, un-stubbed in W5 ----------------------------
+  //
+  // PORT: `doc.objects` is the ObjectsSection (sections/objects.ts). Its creator
+  // methods take an options object ({ owner, hardOwned, value }) instead of
+  // upstream's positional args — see the ObjectsSection PORT note. The section is
+  // typed structurally here (`XDictObjects`) so xdict.ts stays free of a document
+  // import.
 
-  // PORT: needs Drawing.objects.add_dictionary — phase 4 W5.
-  static new(_ownerHandle: string, _doc: unknown): ExtensionDict {
-    throw new Error("PORT: needs objects section, phase 4 W5");
+  /** Create the extension dictionary of `ownerHandle` as a hard-owned dict. */
+  static new(ownerHandle: string, doc: unknown): ExtensionDict {
+    const xdict = (doc as XDictDoc2).objects.addDictionary({
+      owner: ownerHandle,
+      // All data in the extension dictionary belongs only to the owner
+      hardOwned: true,
+    });
+    return new ExtensionDict(xdict as unknown as XDictDictionary);
   }
 
-  // PORT: needs Drawing.objects.add_dictionary — phase 4 W5.
-  addDictionary(_name: string, _hardOwned = true): unknown {
-    throw new Error("PORT: needs objects section, phase 4 W5");
+  /** Create a new `Dictionary` object as extension dictionary entry `name`. */
+  addDictionary(name: string, hardOwned = true): XDictDictionary {
+    const dictionary = this.dictionary;
+    const doc = (dictionary as unknown as { doc: XDictDoc2 | null }).doc;
+    if (doc == null) {
+      throw new Error("valid DXF document required");
+    }
+    const newDict = doc.objects.addDictionary({
+      owner: dictionary.dxf.handle,
+      hardOwned,
+    });
+    dictionary.setItem(name, newDict);
+    return newDict as unknown as XDictDictionary;
   }
 
-  // PORT: needs Drawing.objects.add_xrecord — phase 4 W5.
-  addXrecord(_name: string): unknown {
-    throw new Error("PORT: needs objects section, phase 4 W5");
+  /** Create a new `XRecord` object as extension dictionary entry `name`. */
+  addXrecord(name: string): unknown {
+    const dictionary = this.dictionary;
+    const doc = (dictionary as unknown as { doc: XDictDoc2 | null }).doc;
+    if (doc == null) {
+      throw new Error("valid DXF document required");
+    }
+    const xrecord = doc.objects.addXrecord({ owner: dictionary.dxf.handle });
+    dictionary.setItem(name, xrecord);
+    return xrecord;
   }
 
-  // PORT: needs Drawing.objects.add_dictionary_var — phase 4 W5.
-  addDictionaryVar(_name: string, _value: string): unknown {
-    throw new Error("PORT: needs objects section, phase 4 W5");
+  /** Create a new `DictionaryVar` object as extension dictionary entry `name`. */
+  addDictionaryVar(name: string, value: string): unknown {
+    const dictionary = this.dictionary;
+    const doc = (dictionary as unknown as { doc: XDictDoc2 | null }).doc;
+    if (doc == null) {
+      throw new Error("valid DXF document required");
+    }
+    const dictVar = doc.objects.addDictionaryVar({
+      owner: dictionary.dxf.handle,
+      value,
+    });
+    dictionary.setItem(name, dictVar);
+    return dictVar;
   }
 
-  // PORT: needs Drawing.objects.add_placeholder — phase 4 W5.
-  addPlaceholder(_name: string): unknown {
-    throw new Error("PORT: needs objects section, phase 4 W5");
+  /** Create a new `Placeholder` object as extension dictionary entry `name`. */
+  addPlaceholder(name: string): unknown {
+    const dictionary = this.dictionary;
+    const doc = (dictionary as unknown as { doc: XDictDoc2 | null }).doc;
+    if (doc == null) {
+      throw new Error("valid DXF document required");
+    }
+    const placeholder = doc.objects.addPlaceholder({ owner: dictionary.dxf.handle });
+    dictionary.setItem(name, placeholder);
+    return placeholder;
   }
+}
+
+// PORT: structural surface of the OBJECTS section the un-stubbed creators reach
+// through `dictionary.doc.objects` (sections/objects.ts, phase 4 W5).
+interface XDictObjects {
+  addDictionary(opts: { owner: string; hardOwned: boolean }): unknown;
+  addXrecord(opts: { owner: string }): unknown;
+  addDictionaryVar(opts: { owner: string; value: string }): unknown;
+  addPlaceholder(opts: { owner: string }): unknown;
+}
+interface XDictDoc2 {
+  objects: XDictObjects;
 }
