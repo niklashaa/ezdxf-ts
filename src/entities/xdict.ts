@@ -16,6 +16,7 @@ import {
   XDICT_HANDLE_CODE,
   APP_DATA_MARKER,
 } from "../lldxf/const.js";
+import { default_copy, type CopyStrategy } from "./copy.js";
 
 // PORT: `Dictionary`/`DXFEntity`/`DXFObject`/`Drawing`/`AbstractTagWriter` are
 // not ported yet. `Dictionary` is typed structurally with just the surface the
@@ -34,6 +35,13 @@ export interface XDictDictionary {
   delItem(key: string): void;
   has(key: string): boolean;
   readonly length: number;
+  linkDxfObject(name: string, obj: unknown): void;
+}
+
+// PORT: minimal `Drawing` surface used by `load_resources` (entitydb resolve);
+// the OBJECTS-section creators still need `doc.objects`, which lands in phase 4.
+interface XDictDoc {
+  entitydb: { get(handle: string): XDictDictionary | undefined };
 }
 
 export interface XDictTagWriter {
@@ -157,50 +165,83 @@ export class ExtensionDict {
     tagwriter.writeTag2(APP_DATA_MARKER, "}");
   }
 
-  // --- doc-dependent members, stubbed until phase 4 -----------------------
+  // --- Dictionary-API members (un-stubbed now that Dictionary exists) --------
 
-  // PORT: needs Drawing.objects.add_dictionary — phase 4.
-  static new(_ownerHandle: string, _doc: unknown): ExtensionDict {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+  /**
+   * Deep copy of the extension dictionary — all entries are virtual entities.
+   *
+   * PORT: un-stubbed in W3-C; `CopyStrategy.copy` and `Dictionary` exist and
+   * this path never touches the OBJECTS section.
+   */
+  copy(copyStrategy: CopyStrategy = default_copy): ExtensionDict {
+    const newXdict = copyStrategy.copy(
+      this.dictionary as unknown as Parameters<CopyStrategy["copy"]>[0],
+    );
+    return new ExtensionDict(newXdict as unknown as XDictDictionary);
   }
 
-  // PORT: needs copy strategy + Dictionary deep copy — phase 4.
-  copy(_copyStrategy?: unknown): ExtensionDict {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+  /**
+   * 2nd loading stage: resolve the stored handle string into the DICTIONARY
+   * object via the entity database.
+   *
+   * PORT: un-stubbed in W3-C; only needs `doc.entitydb`, not the OBJECTS section.
+   */
+  loadResources(doc: unknown): void {
+    const handle = this._xdict;
+    if (typeof handle !== "string") {
+      throw new Error("assert isinstance(handle, str)");
+    }
+    this._xdict = (doc as XDictDoc).entitydb.get(handle);
   }
 
-  // PORT: needs Drawing.entitydb — phase 4.
-  loadResources(_doc: unknown): void {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
-  }
-
-  // PORT: needs Dictionary.destroy — phase 4.
+  /**
+   * Destroy the underlying `Dictionary` object.
+   *
+   * PORT: un-stubbed in W3-C; delegates to the ported `Dictionary.destroy`.
+   */
   destroy(): void {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+    if (this.hasValidDictionary) {
+      this.dictionary.destroy();
+    }
+    this._xdict = undefined;
   }
 
-  // PORT: needs Drawing.objects.add_dictionary — phase 4.
+  /**
+   * Link `obj` to the extension dictionary as entry `name`.
+   *
+   * PORT: un-stubbed in W3-C; delegates to `Dictionary.link_dxf_object`, which
+   * only reassigns ownership and never touches the OBJECTS section.
+   *
+   * @throws {DXFTypeError} `obj` has invalid DXF type
+   */
+  linkDxfObject(name: string, obj: unknown): void {
+    this.dictionary.linkDxfObject(name, obj);
+  }
+
+  // --- OBJECTS-section creators, still stubbed until phase 4 W5 --------------
+
+  // PORT: needs Drawing.objects.add_dictionary — phase 4 W5.
+  static new(_ownerHandle: string, _doc: unknown): ExtensionDict {
+    throw new Error("PORT: needs objects section, phase 4 W5");
+  }
+
+  // PORT: needs Drawing.objects.add_dictionary — phase 4 W5.
   addDictionary(_name: string, _hardOwned = true): unknown {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+    throw new Error("PORT: needs objects section, phase 4 W5");
   }
 
-  // PORT: needs Drawing.objects.add_xrecord — phase 4.
+  // PORT: needs Drawing.objects.add_xrecord — phase 4 W5.
   addXrecord(_name: string): unknown {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+    throw new Error("PORT: needs objects section, phase 4 W5");
   }
 
-  // PORT: needs Drawing.objects.add_dictionary_var — phase 4.
+  // PORT: needs Drawing.objects.add_dictionary_var — phase 4 W5.
   addDictionaryVar(_name: string, _value: string): unknown {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+    throw new Error("PORT: needs objects section, phase 4 W5");
   }
 
-  // PORT: needs Drawing.objects.add_placeholder — phase 4.
+  // PORT: needs Drawing.objects.add_placeholder — phase 4 W5.
   addPlaceholder(_name: string): unknown {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
-  }
-
-  // PORT: needs Dictionary.link_dxf_object — phase 4.
-  linkDxfObject(_name: string, _obj: unknown): void {
-    throw new Error("PORT: needs Dictionary/objects section, phase 4");
+    throw new Error("PORT: needs objects section, phase 4 W5");
   }
 }

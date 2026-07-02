@@ -11,10 +11,16 @@ export function SingleValue(value: string | number, code = 1): DXFTag {
 }
 
 export function Point2D(value: readonly number[]): DXFVertex {
+  // PORT: upstream indexes `value[0], value[1]`; a too-short sequence raises
+  // Python IndexError → RangeError here (HeaderSection.__setitem__ maps it to
+  // DXFValueError). JS array indexing would otherwise yield `undefined`.
+  if (value.length < 2) throw new RangeError("tuple index out of range");
   return new DXFVertex(10, [value[0]!, value[1]!]);
 }
 
 export function Point3D(value: readonly number[]): DXFVertex {
+  // PORT: upstream indexes `value[0], value[1], value[2]`; see Point2D note.
+  if (value.length < 3) throw new RangeError("tuple index out of range");
   return new DXFVertex(10, [value[0]!, value[1]!, value[2]!]);
 }
 

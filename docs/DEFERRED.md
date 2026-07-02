@@ -12,7 +12,6 @@ completes, sweep this file and port what it unblocked.
 
 ## Skipped blocks inside ported test files (grep `it.skip`/`describe.skip`)
 
-- tests/lldxf/004_dxf_value.test.ts — whole file: HeaderVar → sections/header (phase 4)
 - tests/lldxf/052_tag_writer.test.ts — 5 skips: blocks needing Drawing/entities (phase 3/4)
 - tests/lldxf/056_special_string_decoding.test.ts — parts needing ezdxf.new (phase 4)
 - tests/math/602/603/632 — CPython-only semantics (hash/pickle/deepcopy), permanent

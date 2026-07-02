@@ -22,11 +22,41 @@ export {
 } from "./dxfgfx.js";
 export { DXFObject, is_dxf_object } from "./dxfobj.js";
 export { DXFNamespace, SubclassProcessor } from "./dxfns.js";
-// PORT: pending phase 4 — dxfclass, table (TableHead), ltype, layer,
-// textstyle, dimstyle, view, vport, ucs, appid, blockrecord.
+export { DXFClass } from "./dxfclass.js";
+export { TableHead } from "./tablehead.js";
+// `acdb_symbol_table_record` (the shared base DefSubclass) lives in layer.ts and
+// is re-exported here for the other table-entry modules.
+export {
+  Layer,
+  LayerOverrides,
+  OverrideAttributes,
+  acdb_symbol_table_record,
+  acdb_layer_table_record,
+} from "./layer.js";
+export {
+  Linetype,
+  LinetypePattern,
+  compileLinePattern,
+  CONTINUOUS_PATTERN,
+  acdb_linetype,
+} from "./ltype.js";
+export { Textstyle, getTextstyle, acdb_style } from "./textstyle.js";
+export { DimStyle, acdb_dimstyle } from "./dimstyle.js";
+export { View, acdb_view } from "./view.js";
+export { VPort, acdb_vport } from "./vport.js";
+export { UCSTableEntry, acdb_ucs } from "./ucsentry.js";
+export { AppID, acdb_appid } from "./appid.js";
+export { Block, EndBlk, acdb_block_begin, acdb_block_end } from "./block.js";
+export { BlockRecord, acdb_blockrec } from "./blockrecord.js";
 // PORT: pending phase 5 — acad_proxy_entity.
 export { XRecord, Placeholder, VBAProject, SortEntsTable } from "./dxfobj.js";
-// PORT: pending phase 4 — dictionary, layout (DXFLayout), material.
+export {
+  Dictionary,
+  DictionaryWithDefault,
+  DictionaryVar,
+  acdb_dictionary,
+} from "./dictionary.js";
+// PORT: pending phase 4 — layout (DXFLayout), material.
 // PORT: pending phase 5/6 — idbuffer, sun, oleframe, spatial_filter,
 // visualstyle.
 export { Line, acdb_line } from "./line.js";

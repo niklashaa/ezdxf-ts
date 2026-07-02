@@ -1,7 +1,7 @@
 // Copyright (c) 2020-2024, Manfred Moitzi
 // License: MIT License
 // Port of ezdxf/src/ezdxf/math/transformtools.py
-import { Vec3, Vec2, X_AXIS, Y_AXIS, Z_AXIS } from "./vector.js";
+import { Vec3, Vec2, X_AXIS, Y_AXIS, Z_AXIS, ZeroDivisionError } from "./vector.js";
 import type { UVec } from "./vector.js";
 import { Matrix44 } from "./matrix44.js";
 import { sign } from "./construct2d.js";
@@ -35,8 +35,57 @@ export class InsertTransformationError extends TransformError {
   }
 }
 
-// PORT: transform_thickness_and_extrusion_without_ocs operates on a DXFGraphic
-// entity (phase 5). Deferred until the entity system lands.
+// PORT: `transform_thickness_and_extrusion_without_ocs` operates on a
+// DXFGraphic entity. Upstream imports `DXFGraphic` only under TYPE_CHECKING; to
+// keep the math package free of a runtime dependency on `entities`, the entity
+// is typed structurally by the DXF-namespace surface it actually touches
+// (hasattr/get/set on the extrusion & thickness attributes).
+interface ThicknessExtrusionEntity {
+  dxf: {
+    hasattr(name: string): boolean;
+    get(name: string, def?: unknown): unknown;
+    set(name: string, value: unknown): void;
+  };
+}
+
+/**
+ * Transforms the `thickness` and `extrusion` DXF attributes of a WCS entity
+ * (e.g. LINE, POINT) inplace by transformation matrix `m`. These entities carry
+ * an `extrusion` attribute but do not establish an OCS.
+ */
+export function transformThicknessAndExtrusionWithoutOcs(
+  entity: ThicknessExtrusionEntity,
+  m: Matrix44,
+): void {
+  let extrusion = Z_AXIS;
+  if (entity.dxf.hasattr("extrusion")) {
+    extrusion = new Vec3(entity.dxf.get("extrusion") as UVec);
+  }
+
+  if (extrusion.isNull) {
+    // invalid extrusion vector
+    extrusion = Z_AXIS;
+  }
+
+  if (entity.dxf.hasattr("thickness")) {
+    const thickness = entity.dxf.get("thickness") as number;
+    if (thickness) {
+      const reflection = sign(thickness);
+      const thicknessVec = m.transformDirection(extrusion.mul(thickness));
+      entity.dxf.set("thickness", thicknessVec.magnitude * reflection);
+    }
+  }
+  const newExtrusion = m.transformDirection(extrusion);
+  try {
+    entity.dxf.set("extrusion", newExtrusion.normalize());
+  } catch (e) {
+    if (e instanceof ZeroDivisionError) {
+      entity.dxf.set("extrusion", Z_AXIS);
+    } else {
+      throw e;
+    }
+  }
+}
 
 /**
  * Transforms the old `extrusion` vector into a new extrusion vector. Returns the
