@@ -20,6 +20,13 @@ completes, sweep this file and port what it unblocked.
 - tests/lldxf/040_tags.test.ts — "write" (TagWriter circular, re-check now that
   tagwriter.ts exists), "deepcopy" (permanent)
 
+## Stubs to wire up
+
+- src/math/shape.ts: Shape2d.offset() throws — needs offset2d.ts (math wave 4);
+  wire + add a test when it lands. Also: empty-shape boundingBox returns empty
+  box instead of raising EmptyShapeError (class unported).
+- src/lldxf/loader.ts: entity-loading half throws — needs entities/factory (phase 3).
+
 ## Ported-but-untested code (needs coverage when consumers land)
 
 - src/lldxf/tagger.ts: binaryTagsLoader (no upstream test at this pin), jsonTagLoader (covered by 058)
