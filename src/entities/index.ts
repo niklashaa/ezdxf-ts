@@ -56,7 +56,12 @@ export {
   DictionaryVar,
   acdb_dictionary,
 } from "./dictionary.js";
-// PORT: pending phase 4 — layout (DXFLayout).
+export {
+  PlotSettings,
+  DXFLayout,
+  acdb_plot_settings,
+  acdb_layout,
+} from "./layout.js";
 export { Material, MaterialCollection, acdb_material } from "./material.js";
 export { ObjectCollection } from "./objectcollection.js";
 // PORT: mline/mleader/group modules are phase-5 stubs exporting only their
@@ -73,8 +78,9 @@ export { Arc, acdb_arc } from "./arc.js";
 export { Shape } from "./shape.js";
 export { Solid, Trace, Face3d } from "./solid.js";
 export { Text, acdb_text } from "./text.js";
-// PORT: pending phase 5 — subentity (LinkedEntities, entity_linker), insert,
-// block, polyline (Polyline/Polyface/Polymesh), lwpolyline is ported:
+export { LinkedEntities, entity_linker } from "./subentity.js";
+// PORT: pending phase 5 — insert, block, polyline (Polyline/Polyface/Polymesh),
+// lwpolyline is ported:
 export { LWPolyline, LWPolylinePoints } from "./lwpolyline.js";
 // PORT: pending phase 5 — attrib, ellipse, spline, mesh, hatch, mtext,
 // dimension, leader, image, underlay, viewport, mline, mleader, helix,
