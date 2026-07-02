@@ -1,0 +1,106 @@
+// created: 23.04.2018
+// Copyright (c) 2018 Manfred Moitzi
+// License: MIT License
+//
+// Port of ezdxf/tools/indexing.py — the `Index` helper used by packed tag
+// containers to resolve integer and slice indices. See CONVENTIONS.md.
+
+/**
+ * PORT: Python has a built-in `slice` object with `.indices(length)`. TS has no
+ * equivalent, so this small class replicates CPython's slice semantics for the
+ * subset used here: `None` components (represented as `null`) and the
+ * `slice.indices(length)` algorithm (PySlice_GetIndicesEx).
+ */
+export class Slice {
+  constructor(
+    readonly start: number | null = null,
+    readonly stop: number | null = null,
+    readonly step: number | null = null,
+  ) {}
+
+  /** Replicates CPython `slice.indices(length)` → `[start, stop, step]`. */
+  indices(length: number): [number, number, number] {
+    let step = this.step ?? 1;
+    if (step === 0) {
+      throw new Error("slice step cannot be zero");
+    }
+    step = Math.trunc(step);
+    const stepIsNegative = step < 0;
+    const lower = stepIsNegative ? -1 : 0;
+    const upper = stepIsNegative ? length - 1 : length;
+
+    let start: number;
+    if (this.start === null) {
+      start = stepIsNegative ? upper : lower;
+    } else {
+      start = Math.trunc(this.start);
+      if (start < 0) {
+        start += length;
+        if (start < lower) start = lower;
+      } else if (start > upper) {
+        start = upper;
+      }
+    }
+
+    let stop: number;
+    if (this.stop === null) {
+      stop = stepIsNegative ? lower : upper;
+    } else {
+      stop = Math.trunc(this.stop);
+      if (stop < 0) {
+        stop += length;
+        if (stop < lower) stop = lower;
+      } else if (stop > upper) {
+        stop = upper;
+      }
+    }
+    return [start, stop, step];
+  }
+}
+
+/** PORT: Python `range(start, stop, step)` materialised as a number[]. */
+function range(start: number, stop: number, step: number): number[] {
+  const out: number[] = [];
+  if (step > 0) {
+    for (let i = start; i < stop; i += step) out.push(i);
+  } else if (step < 0) {
+    for (let i = start; i > stop; i += step) out.push(i);
+  }
+  return out;
+}
+
+export class Index {
+  length: number;
+
+  // PORT: Python `try: len(item) except TypeError: int(item)`. A number is
+  // treated as the length; anything with a numeric `length` uses that.
+  constructor(item: number | { length: number }) {
+    if (typeof item === "number") {
+      this.length = Math.trunc(item);
+    } else {
+      this.length = item.length;
+    }
+  }
+
+  index(item: number, error?: new (msg: string) => Error): number {
+    let result: number;
+    if (item < 0) {
+      result = this.length + Math.trunc(item);
+    } else {
+      result = Math.trunc(item);
+    }
+    if (error && !(0 <= result && result < this.length)) {
+      throw new error("index out of range");
+    }
+    return result;
+  }
+
+  slicing(sliceOrStart: Slice | number, stop?: number, step?: number): number[] {
+    const s =
+      sliceOrStart instanceof Slice
+        ? sliceOrStart
+        : new Slice(sliceOrStart, stop ?? null, step ?? null);
+    const [start, end, st] = s.indices(this.length);
+    return range(start, end, st);
+  }
+}

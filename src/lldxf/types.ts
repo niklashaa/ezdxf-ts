@@ -195,6 +195,11 @@ function pyFloat(value: unknown): number {
 /** PORT: Python `str(value)`, used by the `%s` field of TAG_STRING_FORMAT. */
 function pyStr(value: unknown): string {
   if (typeof value === "string") return value;
+  if (Array.isArray(value) && value.every((v) => typeof v === "number")) {
+    // A DXFVertex value is a tuple of floats; Python renders it "(1.0, 2.0)".
+    const items = (value as number[]).map(pyFloatStr);
+    return value.length === 1 ? `(${items[0]},)` : `(${items.join(", ")})`;
+  }
   return String(value);
 }
 
@@ -552,9 +557,13 @@ export function dxftag(code: number, value: unknown): DXFTag {
  * (code, value) tuples as input.
  */
 export function* tuplesToTags(
-  iterable: Iterable<TagTuple>,
+  // PORT: Python unpacks `for code, value in iterable`, which accepts DXFTag
+  // instances as well (they iterate as (code, value)) — mirror that here.
+  iterable: Iterable<TagTuple | DXFTag>,
 ): IterableIterator<DXFTag> {
-  for (const [code, value] of iterable) {
+  for (const item of iterable) {
+    const [code, value] =
+      item instanceof DXFTag ? ([item.code, item.value] as const) : item;
     if (POINT_CODES.has(code)) {
       yield new DXFVertex(code, value as Iterable<number>);
     } else if (BINARY_DATA.has(code)) {

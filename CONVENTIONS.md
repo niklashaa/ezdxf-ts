@@ -66,6 +66,15 @@ Helpers live in `src/python.ts` — always use these instead of ad-hoc replaceme
 - Python `int` and `float` are both `number`; where int-ness matters (group codes, handles as hex strings) say so in the type alias.
 - `tuple` → `readonly [..]` tuple types; `Sequence[float]` → `readonly number[]`.
 
+## Enums
+
+Python `IntEnum`/`IntFlag`/`Enum` → TS numeric `enum` (decided with src/enums.ts,
+the first enum port). Rationale: named members + integer values + reverse name
+lookup + natural bitwise ops for IntFlag. Members whose value comes from
+const.py reference the ported const.ts binding (computed member) so there is a
+single source of truth. Python alias members (`BLACK = WHITE = 7`) reverse-map
+to the last declared name, matching Python's canonical-member behavior.
+
 ## Errors
 
 `src/lldxf/const.ts` mirrors `ezdxf/lldxf/const.py`: a `DXFError extends Error`
