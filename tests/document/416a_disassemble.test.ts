@@ -8,8 +8,8 @@
 // chars). The phase-5 fonts shim always measures with a `MonospaceFont`
 // (len × cap_height = 10 × 2.5 = 25), so those two are skipped with a note.
 // `mtext_columns_to_primitive` uses fixed column widths (font-independent) and
-// runs. `test_2d_polyline_including_width_to_primitive` needs
-// render.trace.TraceBuilder (wave R3, not ported) and is skipped.
+// runs. `test_2d_polyline_including_width_to_primitive` now runs (render.trace
+// is ported).
 import { describe, it, expect } from "vitest";
 import { Vec3 } from "../../src/math/vector.js";
 import * as disassemble from "../../src/disassemble.js";
@@ -286,8 +286,23 @@ it("2d 3d polyline to primitive", () => {
   expectVec(box.extmax, [3, 3]);
 });
 
-it.skip("2d polyline including width to primitive (needs render.trace.TraceBuilder, wave R3)", () => {
-  // upstream builds a mesh from TraceBuilder.faces_wcs for width polylines.
+it("2d polyline including width to primitive", () => {
+  const vl = new VirtualLayout();
+
+  const p1 = [0, 0, 1, 1, 0];
+  const p2 = [2, 0, 0, 0, 0];
+  const lwp = vl.addLwpolyline([p1, p2], "xyseb", { dxfattribs: { elevation: 1 } });
+  const p2d = vl.addPolyline2d([p1, p2], "xyseb", { dxfattribs: { elevation: [0, 0, 1] } });
+
+  for (const e of [lwp, p2d]) {
+    const p = disassemble.makePrimitive(e as never);
+    expect(p.isEmpty).toBe(false);
+    expect(p.path).toBeNull();
+    // 2D polylines including width should create a mesh
+    expect(p.mesh).not.toBeNull();
+    const vertices = verts(p);
+    expect(vertices.length).toBe(4);
+  }
 });
 
 it.skip("text to primitive (needs real TTF/SHX font metrics; MonospaceFont shim gives 25 not 18-24)", () => {

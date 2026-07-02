@@ -91,7 +91,14 @@ import { guid } from "./tools/utils.js";
 import { tocodepage, toencoding } from "./tools/codepage.js";
 import { juliandate } from "./tools/juliandate.js";
 import { safeString } from "./tools/text.js";
-import type { DXFEntity, Dictionary, VPort, Block, ImageDef } from "./entities/index.js";
+import type {
+  DXFEntity,
+  Dictionary,
+  VPort,
+  Block,
+  ImageDef,
+  UnderlayDefinition,
+} from "./entities/index.js";
 import type { DrawingLike } from "./graphicsfactory.js";
 import type { Tags } from "./lldxf/tags.js";
 import type { DXFTag } from "./lldxf/types.js";
@@ -947,9 +954,9 @@ export class Drawing {
     this.objects.setWipeoutVariables(frame);
   }
 
-  /** PORT: needs underlay entities (phase 5). */
-  addUnderlayDef(_filename: string, _fmt = "ext", _name?: string): never {
-    throw new Error("PORT: needs underlay entities, phase 5");
+  /** Add an {@link UnderlayDefinition} to the OBJECTS section. */
+  addUnderlayDef(filename: string, fmt = "pdf", name?: string): UnderlayDefinition {
+    return this.objects.addUnderlayDef(filename, fmt, name);
   }
 
   /** Add an external reference (xref) definition to the blocks section. */

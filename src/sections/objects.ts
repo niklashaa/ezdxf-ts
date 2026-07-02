@@ -32,6 +32,7 @@ import { DXFTagStorage, DXFEntity } from "../entities/dxfentity.js";
 import {
   DXFStructureError,
   DXFTypeError,
+  DXFValueError,
   RASTER_UNITS,
   REVERSE_RASTER_UNITS,
 } from "../lldxf/const.js";
@@ -41,6 +42,7 @@ import type {
   RasterVariables,
   WipeoutVariables,
 } from "../entities/image.js";
+import type { UnderlayDefinition } from "../entities/underlay.js";
 import { isHandle } from "../lldxf/validator.js";
 import { EntitySpace, type EntityDB } from "../entitydb.js";
 import { EntityQuery } from "../query.js";
@@ -523,9 +525,48 @@ export class ObjectsSection {
     return imageDefReactor as unknown as ImageDefReactor;
   }
 
-  // PORT: needs underlay entities (UnderlayDefinition), phase 5.
-  addUnderlayDef(_filename: string, _fmt = "pdf", _name?: string): DXFObject {
-    throw new Error("PORT: needs underlay entities, phase 5");
+  /**
+   * Add an {@link UnderlayDefinition} entity to the drawing (OBJECTS section).
+   * `filename` is the underlay file name as relative or absolute path and `fmt`
+   * as string (pdf, dwf, dgn). The underlay definition is required to create an
+   * underlay reference.
+   *
+   * @param filename underlay file name
+   * @param fmt file format as string 'pdf' | 'dwf' | 'dgn'
+   * @param name pdf format = page number to display; dgn format = 'default'; dwf = ????
+   */
+  addUnderlayDef(filename: string, fmt = "pdf", name?: string): UnderlayDefinition {
+    fmt = fmt.toUpperCase();
+    let underlayDictName: string;
+    let underlayDefEntity: string;
+    if (fmt === "PDF" || fmt === "DWF" || fmt === "DGN") {
+      underlayDictName = `ACAD_${fmt}DEFINITIONS`;
+      underlayDefEntity = `${fmt}DEFINITION`;
+    } else {
+      throw new DXFValueError(`Unsupported file format: '${fmt}'`);
+    }
+
+    if (name === undefined) {
+      if (fmt === "PDF") {
+        name = "1"; // Display first page by default
+      } else if (fmt === "DGN") {
+        name = "default";
+      } else {
+        name = "Model"; // Display model space for DWF ???
+      }
+    }
+
+    const underlayDict = this.rootdict.getRequiredDict(underlayDictName);
+    const underlayDef = this.newEntity(underlayDefEntity, {
+      owner: underlayDict.dxf.handle as string,
+      filename,
+      name,
+    });
+
+    // auto-generated underlay key
+    const key = this.nextUnderlayKey((k) => !underlayDict.has(k));
+    underlayDict.setItem(key, underlayDef);
+    return underlayDef as unknown as UnderlayDefinition;
   }
 
   /**

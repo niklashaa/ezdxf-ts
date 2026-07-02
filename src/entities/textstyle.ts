@@ -48,18 +48,24 @@ import { acdb_symbol_table_record } from "./layer.js";
 import * as factory from "./factory.js";
 import type { DXFNamespace } from "./dxfns.js";
 import type { AbstractTagWriter } from "../lldxf/tagwriter.js";
+import { makeFont as shimMakeFont } from "../fonts/fonts.js";
 
-// PORT: `ezdxf.fonts.fonts` — phase 6. Only `makeFont` needs it; stubbed to
-// throw so the (unexercised) code path is faithful in shape.
+// PORT: wired to the src/fonts shim (MonospaceFont fallback measurement).
+// The TTF/SHX resolution machinery is phase 6: findFontFileName maps a
+// FontFace to a best-effort file name (family-based) instead of scanning
+// installed fonts — sufficient because the shim's makeFont ignores the file
+// name and always measures via MonospaceFont.
 const fonts = {
-  FontFace(_opts: { family: string; style: string; weight: number }): unknown {
-    throw new Error("PORT: needs fonts module, phase 6");
+  FontFace(opts: { family: string; style: string; weight: number }): {
+    family: string;
+  } {
+    return { family: opts.family };
   },
-  findFontFileName(_face: unknown): string {
-    throw new Error("PORT: needs fonts module, phase 6");
+  findFontFileName(face: { family: string }): string {
+    return face.family ? `${face.family}.ttf` : "";
   },
-  makeFont(_ttf: string, _capHeight: number, _widthFactor: number): unknown {
-    throw new Error("PORT: needs fonts module, phase 6");
+  makeFont(ttf: string, capHeight: number, widthFactor: number): unknown {
+    return shimMakeFont(ttf, capHeight, widthFactor);
   },
 };
 
@@ -273,8 +279,8 @@ export class Textstyle extends DXFEntity {
    * Returns a font abstraction for this text style. See upstream for the full
    * semantics.
    *
-   * PORT: needs the `ezdxf.fonts` module (phase 6); body ported, but the font
-   * calls throw until fonts lands.
+   * PORT: wired to the src/fonts MonospaceFont shim; real TTF metrics land
+   * with the full fonts module (phase 6).
    */
   makeFont(capHeight?: number, widthFactor?: number): unknown {
     let ttf = "";

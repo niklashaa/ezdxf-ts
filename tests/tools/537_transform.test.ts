@@ -6,7 +6,11 @@ import { describe, it, expect } from "vitest";
 import { new as newDoc } from "../../src/filemanagement.js";
 import * as transform from "../../src/transform.js";
 import { VirtualLayout } from "../../src/layouts/base.js";
-import { Matrix44 } from "../../src/math/index.js";
+import { Matrix44, Vec2 } from "../../src/math/index.js";
+import {
+  MultiLeaderMTextBuilder,
+  ConnectionSide,
+} from "../../src/render/mleaderRenderer.js";
 import { Layer } from "../../src/entities/layer.js";
 import { expectApprox } from "../helpers.js";
 import type { Vec3 } from "../../src/math/index.js";
@@ -197,9 +201,32 @@ describe("TestVirtualCopies", () => {
   });
 });
 
-// PORT: needs MULTILEADER via `add_multileader_mtext` (render/mleader), an
-// unported module.
-describe.skip("TestMLeaderNonUniformScaling (needs render/mleader)", () => {
-  it("test transformation will not be applied inplace", () => {});
-  it("test mleader will not copied", () => {});
+describe("TestMLeaderNonUniformScaling", () => {
+  function makeMsp(): ReturnType<ReturnType<typeof newDoc>["modelspace"]> {
+    const doc = newDoc();
+    const msp = doc.modelspace();
+    const mlBuilder = (
+      msp as unknown as {
+        addMultileaderMtext(style: string): MultiLeaderMTextBuilder;
+      }
+    ).addMultileaderMtext("Standard");
+    mlBuilder.setContent("Line1\nLine2");
+    mlBuilder.addLeaderLine(ConnectionSide.right, [new Vec2(40, 15)]);
+    mlBuilder.build(new Vec2(5, 0));
+    return msp;
+  }
+
+  it("test transformation will not be applied inplace", () => {
+    const msp = makeMsp();
+    const log = transform.scale(msp as never, 2, 3, 1);
+    expect(log.at(0).error).toBe(transform.Error.NON_UNIFORM_SCALING_ERROR);
+    expect((msp.at(0) as DXFGraphic).dxftype()).toBe("MULTILEADER");
+  });
+
+  it("test mleader will not copied", () => {
+    const msp = makeMsp();
+    const [log, clones] = transform.copies(msp as never, Matrix44.scale(2, 3, 1));
+    expect(log.at(0).error).toBe(transform.Error.NON_UNIFORM_SCALING_ERROR);
+    expect(clones.length).toBe(0);
+  });
 });

@@ -11,11 +11,9 @@
 //   (`test_text_to_primitive`, `test_mtext_to_primitive`) are skipped with a
 //   note in the test file.
 // * Width polylines: `LwPolylinePrimitive` / `PolylinePrimitive` build a mesh
-//   from `render.trace.TraceBuilder` when the polyline has width. That module
-//   (wave R3) is not ported yet, so the width branch throws a
-//   `NotImplementedError`-style Error and the single test that exercises it
-//   (`test_2d_polyline_including_width_to_primitive`) is skipped. All other
-//   branches (path-based) are faithful.
+//   from `render.trace.TraceBuilder` when the polyline has width (OCS faces
+//   lifted to WCS at the polyline elevation, coincident vertices merged). All
+//   branches are faithful.
 // * `SupportsVirtualEntities`: upstream uses `isinstance(entity, Protocol)`.
 //   In the TS port every entity has a base `virtualEntities()` (proxy graphic),
 //   so the protocol is replicated by a dxftype allow-list plus `DXFTagStorage`
@@ -26,8 +24,9 @@ import { Insert, getFontName, DXFTagStorage } from "./entities/index.js";
 import * as const_ from "./lldxf/const.js";
 import { TextEntityAlignment } from "./enums.js";
 import { Vec3, X_AXIS, Z_AXIS } from "./math/vector.js";
-import { UCS } from "./math/ucs.js";
+import { UCS, OCS } from "./math/ucs.js";
 import { BoundingBox } from "./math/bbox.js";
+import { TraceBuilder } from "./render/trace.js";
 import { Path } from "./path/path.js";
 import { makePath, fromVertices } from "./path/converter.js";
 import { preciseBbox } from "./path/tools.js";
@@ -216,8 +215,9 @@ export class LwPolylinePrimitive extends ConvertedPrimitive {
   protected _convertEntity(): void {
     const e = this.entity as unknown as LWPolylineLike;
     if (e.hasWidth) {
-      // use a mesh representation:
-      this._mesh = meshFromWidthPolyline(this.entity);
+      // use a mesh representation; TraceBuilder operates in OCS!
+      const elevation = this.entity.dxf.getDefault("elevation") as number;
+      this._mesh = meshFromWidthPolyline(this.entity, elevation);
     } else {
       // use a path representation to support bulges!
       this._path = makePath(this.entity as DXFGraphic);
@@ -263,7 +263,9 @@ export class PolylinePrimitive extends ConvertedPrimitive {
   protected _convertEntity(): void {
     const e = this.entity as unknown as PolylineLike;
     if (e.is2dPolyline && e.hasWidth) {
-      this._mesh = meshFromWidthPolyline(this.entity);
+      // TraceBuilder operates in OCS!
+      const elevation = (this.entity.dxf.getDefault("elevation") as Vec3).z;
+      this._mesh = meshFromWidthPolyline(this.entity, elevation);
     } else if (e.is2dPolyline || e.is3dPolyline) {
       this._path = makePath(this.entity as DXFGraphic);
     } else {
@@ -740,20 +742,18 @@ function radians(deg: number): number {
 }
 
 /**
- * PORT: builds the mesh representation of a width polyline via
- * `render.trace.TraceBuilder`. That module (wave R3) is not ported yet, so this
- * throws; the single test exercising it is skipped. The upstream logic is:
- *
- *     ocs = e.ocs(); elevation = e.dxf.elevation(.z)
- *     tb = TraceBuilder.from_polyline(e)
- *     mb = MeshVertexMerger()
- *     for face in tb.faces_wcs(ocs, elevation): mb.add_face(face)
- *     mesh = MeshBuilder.from_builder(mb)
+ * Builds the mesh representation of a width polyline via
+ * {@link TraceBuilder.fromPolyline}. `TraceBuilder` operates in OCS, so faces are
+ * lifted to WCS at `elevation` before being merged (coincident vertices merged).
  */
-function meshFromWidthPolyline(_entity: DXFEntity): MeshBuilder {
-  throw new Error(
-    "width polyline mesh requires render.trace.TraceBuilder (wave R3, not ported yet)",
-  );
+function meshFromWidthPolyline(entity: DXFEntity, elevation: number): MeshBuilder {
+  const ocs = (entity as unknown as { ocs(): OCS }).ocs();
+  const tb = TraceBuilder.fromPolyline(entity as unknown as DXFGraphic);
+  const mb = new MeshVertexMerger(); // merges coincident vertices
+  for (const face of tb.facesWcs(ocs, elevation)) {
+    mb.addFace(face);
+  }
+  return MeshBuilder.fromBuilder(mb);
 }
 
 interface LWPolylineLike {

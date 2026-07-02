@@ -64,10 +64,32 @@ export {
 } from "./layout.js";
 export { Material, MaterialCollection, acdb_material } from "./material.js";
 export { ObjectCollection } from "./objectcollection.js";
-// PORT: mline/mleader/group modules are phase-5 stubs exporting only their
-// OBJECTS-section collections (the full entities land in phase 5).
-export { MLineStyleCollection } from "./mline.js";
-export { MLeaderStyleCollection } from "./mleader.js";
+export {
+  MLine,
+  MLineVertex,
+  MLineStyle,
+  MLineStyleElement,
+  MLineStyleElements,
+  MLineStyleCollection,
+  acdb_mline,
+  acdb_mline_style,
+} from "./mline.js";
+export {
+  MultiLeader,
+  MLeader,
+  MLeaderStyle,
+  MLeaderStyleCollection,
+  MLeaderContext,
+  MTextData,
+  BlockData,
+  LeaderData,
+  LeaderLine,
+  ArrowHeadData,
+  AttribData,
+  compileContextTags,
+  acdb_mleader,
+  acdb_mleader_style,
+} from "./mleader.js";
 export { GroupCollection } from "./dxfgroups.js";
 export { IDBuffer, FieldList, LayerFilter, acdb_id_buffer } from "./idbuffer.js";
 export { Sun, acdb_sun } from "./sun.js";
@@ -196,9 +218,37 @@ export {
   acdb_mesh,
 } from "./mesh.js";
 export { Viewport, acdb_viewport } from "./viewport.js";
-// PORT: pending phase 5 —
-// dimension, leader, underlay, mline, mleader,
-// region/body/3dsolid (acis), ...
+export {
+  Dimension,
+  ArcDimension,
+  RadialDimensionLarge,
+  OverrideMixin,
+  DXF_DIMENSION_TYPES,
+  register_override_handles,
+  linear_measurement,
+  acdb_dimension,
+  acdb_dimension_dummy,
+  acdb_arc_dimension,
+  acdb_radial_dimension_large,
+  acdb_dim_assoc,
+} from "./dimension.js";
+export { DimStyleOverride } from "./dimstyleoverride.js";
+export type { SupportsOverride } from "./dimstyleoverride.js";
+export {
+  Underlay,
+  PdfUnderlay,
+  PdfReference,
+  DwfUnderlay,
+  DgnUnderlay,
+  UnderlayDefinition,
+  PdfDefinition,
+  DwfDefinition,
+  DgnDefinition,
+  acdb_underlay,
+  acdb_underlay_def,
+} from "./underlay.js";
+export { Leader, acdb_leader } from "./leader.js";
+// PORT: pending — region/body/3dsolid (acis, phase 6), ...
 export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";
 export {
   TemporaryTransformation,

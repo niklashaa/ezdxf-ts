@@ -37,6 +37,11 @@ import { Vec3, globalBsplineInterpolation, fitPointsToCadCv } from "./math/index
 import type { UVec } from "./math/index.js";
 import * as factory from "./entities/factory.js";
 import { ARROWS } from "./render/arrows.js";
+import {
+  MultiLeaderMTextBuilder,
+  MultiLeaderBlockBuilder,
+} from "./render/mleaderRenderer.js";
+import type { MultiLeader } from "./entities/mleader.js";
 import type { EntityDB } from "./entitydb.js";
 import type {
   DXFGraphic,
@@ -68,7 +73,13 @@ import type {
   Ray,
   XLine,
   Mesh,
+  MLine,
+  Underlay,
+  UnderlayDefinition,
+  Leader,
+  Dimension,
 } from "./entities/index.js";
+import { DimStyleOverride } from "./entities/dimstyleoverride.js";
 import {
   makeStaticColumnsR2000,
   makeStaticColumnsR2018,
@@ -952,6 +963,77 @@ export class CreatorInterface {
   }
 
   /**
+   * Add a {@link MultiLeader} entity but return a
+   * {@link MultiLeaderMTextBuilder}.
+   */
+  addMultileaderMtext(
+    style = "Standard",
+    dxfattribs?: Record<string, unknown>,
+  ): MultiLeaderMTextBuilder {
+    const multileader = this._makeMultileader(style, dxfattribs);
+    return new MultiLeaderMTextBuilder(multileader);
+  }
+
+  /**
+   * Add a {@link MultiLeader} entity but return a
+   * {@link MultiLeaderBlockBuilder}.
+   */
+  addMultileaderBlock(
+    style = "Standard",
+    dxfattribs?: Record<string, unknown>,
+  ): MultiLeaderBlockBuilder {
+    const multileader = this._makeMultileader(style, dxfattribs);
+    return new MultiLeaderBlockBuilder(multileader);
+  }
+
+  private _makeMultileader(
+    style: string,
+    dxfattribs?: Record<string, unknown>,
+  ): MultiLeader {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("MULTILEADER requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    const mleaderStyle = (
+      this.doc as unknown as {
+        mleader_styles: { get(name: string): { dxf: { handle: string } } | null };
+      }
+    ).mleader_styles.get(style);
+    if (mleaderStyle == null) {
+      throw new DXFValueError(`MLEADERSTYLE '${style}' does not exist`);
+    }
+    attribs["style_handle"] = mleaderStyle.dxf.handle;
+    return this.newEntity("MULTILEADER", attribs) as unknown as MultiLeader;
+  }
+
+  /**
+   * Add an {@link MLine} entity. (requires DXF R2000)
+   *
+   * @param vertices MLINE vertices (in WCS)
+   * @param close `true` to add a closed MLINE
+   * @param dxfattribs additional DXF attributes
+   */
+  addMline(
+    vertices?: Iterable<UVec>,
+    { close = false, dxfattribs }: { close?: boolean; dxfattribs?: Record<string, unknown> } = {},
+  ): MLine {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("MLine requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    const styleName = (attribs["style_name"] as string) ?? "Standard";
+    delete attribs["style_name"];
+    const mline = this.newEntity("MLINE", attribs) as unknown as MLine;
+    // close() regenerates geometry!
+    mline.setFlagState(mline.CLOSED, close);
+    mline.setStyle(styleName);
+    if (vertices) {
+      mline.extend(vertices);
+    }
+    return mline;
+  }
+
+  /**
    * Add an {@link Image} entity, requires an {@link ImageDef} entity.
    * (requires DXF R2000)
    *
@@ -1035,4 +1117,114 @@ export class CreatorInterface {
   ): Vec3 {
     return ARROWS.insertArrow(this, name, insert, size, rotation, dxfattribs).vec3;
   }
+
+  /**
+   * Add an {@link Underlay} entity, requires an {@link UnderlayDefinition}
+   * entity. (requires DXF R2000)
+   *
+   * @param underlayDef required underlay definition
+   * @param insert insertion point as 3D point in WCS
+   * @param scale underlay scaling factor as (x, y, z) tuple or a single value for
+   *   uniform scaling
+   * @param rotation rotation angle around the extrusion axis (z-axis) in degrees
+   * @param dxfattribs additional DXF attributes
+   */
+  addUnderlay(
+    underlayDef: UnderlayDefinition,
+    insert: UVec = [0, 0, 0],
+    scale: number | readonly [number, number, number] = [1, 1, 1],
+    rotation = 0.0,
+    dxfattribs?: Record<string, unknown>,
+  ): Underlay {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("UNDERLAY requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["insert"] = new Vec3(insert);
+    attribs["underlay_def_handle"] = underlayDef.dxf.handle;
+    attribs["rotation"] = Number(rotation);
+
+    const underlay = this.newEntity(
+      underlayDef.entityName,
+      attribs,
+    ) as unknown as Underlay;
+    underlay.scaling = scale;
+    underlay.setUnderlayDef(underlayDef);
+    return underlay;
+  }
+
+  // PORT: LEADER shares its DIMSTYLE infrastructure with DIMENSION but supports
+  // only a subset of DIMSTYLE attributes (see upstream graphicsfactory.py).
+  private _safeDimstyle(name: string): string {
+    if (this.doc && this.doc.tables.dimstyles.hasEntry(name)) {
+      return name;
+    }
+    // Replacing undefined DIMSTYLE by "Standard" DIMSTYLE.
+    return "Standard";
+  }
+
+  /**
+   * Add a {@link Leader} entity — an arrow made up of one or more vertices (or
+   * spline fit points) and an arrowhead. The label or other content is stored as
+   * a separate entity, not part of the LEADER. (requires DXF R2000)
+   *
+   * LEADER shares its styling infrastructure with {@link Dimension}. By default a
+   * LEADER without any annotation is created.
+   *
+   * @param vertices leader vertices (in WCS)
+   * @param dimstyle dimension style name (default "EZDXF")
+   * @param override override DimStyleOverride attributes
+   * @param dxfattribs additional DXF attributes
+   */
+  addLeader(
+    vertices: Iterable<UVec>,
+    dimstyle = "EZDXF",
+    override?: Record<string, unknown> | null,
+    dxfattribs?: Record<string, unknown>,
+  ): Leader {
+    const filterUnsupportedDimstyleAttributes = (
+      attribs: Record<string, unknown>,
+    ): Record<string, unknown> => {
+      const result: Record<string, unknown> = {};
+      for (const [k, v] of Object.entries(attribs)) {
+        if (!LEADER_UNSUPPORTED_DIMSTYLE_ATTRIBS.has(k)) {
+          result[k] = v;
+        }
+      }
+      return result;
+    };
+
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("LEADER requires DXF R2000");
+    }
+
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["dimstyle"] = this._safeDimstyle(dimstyle);
+    if (!("annotation_type" in attribs)) {
+      attribs["annotation_type"] = 3;
+    }
+    const leader = this.newEntity("LEADER", attribs) as unknown as Leader;
+    leader.setVertices(vertices);
+    if (override) {
+      const _override = filterUnsupportedDimstyleAttributes(override);
+      if ("dimldrblk" in _override) {
+        (this.doc as unknown as { acquireArrow(name: string): void }).acquireArrow(
+          _override["dimldrblk"] as string,
+        );
+      }
+      // Class Leader() supports the required OverrideMixin() interface.
+      new DimStyleOverride(
+        leader as unknown as Dimension,
+        new Map(Object.entries(_override)),
+      ).commit();
+    }
+    return leader;
+  }
 }
+
+// PORT: DIMSTYLE attributes not supported by the LEADER entity.
+const LEADER_UNSUPPORTED_DIMSTYLE_ATTRIBS: ReadonlySet<string> = new Set([
+  "dimblk",
+  "dimblk1",
+  "dimblk2",
+]);

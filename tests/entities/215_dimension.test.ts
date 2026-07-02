@@ -1,0 +1,251 @@
+// Port of upstream/tests/test_02_dxf_graphics/test_215_dimension.py
+// Copyright (c) 2019-2021 Manfred Moitzi
+// License: MIT License
+import { describe, it, expect } from "vitest";
+import { new as newDoc } from "../../src/filemanagement.js";
+import { Vec3, Matrix44 } from "../../src/math/index.js";
+import { Dimension, linear_measurement } from "../../src/entities/dimension.js";
+import { DXF12, DXF2000 } from "../../src/lldxf/const.js";
+import { ENTITY_CLASSES } from "../../src/entities/factory.js";
+import { TagCollector, basicTagsFromText } from "../../src/lldxf/tagwriter.js";
+import { expectApprox } from "../helpers.js";
+
+const TEST_TYPE = "DIMENSION";
+
+const ENTITY_R12 = `0
+DIMENSION
+5
+0
+8
+0
+2
+*D0
+3
+Standard
+10
+0.0
+20
+0.0
+30
+0.0
+11
+0.0
+21
+0.0
+31
+0.0
+12
+0.0
+22
+0.0
+32
+0.0
+70
+0
+1
+
+13
+0.0
+23
+0.0
+33
+0.0
+14
+0.0
+24
+0.0
+34
+0.0
+15
+0.0
+25
+0.0
+35
+0.0
+16
+0.0
+26
+0.0
+36
+0.0
+40
+1.0
+50
+0.0
+`;
+
+const ENTITY_R2000 = `  0
+DIMENSION
+5
+0
+330
+0
+100
+AcDbEntity
+8
+0
+100
+AcDbDimension
+2
+*D0
+3
+Standard
+10
+0.0
+20
+0.0
+30
+0.0
+11
+0.0
+21
+0.0
+31
+0.0
+70
+32
+71
+5
+42
+0.0
+100
+AcDbAlignedDimension
+ 13
+0.0
+ 23
+0.0
+ 33
+0.0
+ 14
+0.0
+ 24
+0.0
+ 34
+0.0
+50
+0
+100
+AcDbRotatedDimension
+`;
+
+it("test registered", () => {
+  expect(ENTITY_CLASSES.has(TEST_TYPE)).toBe(true);
+});
+
+it("test default init", () => {
+  const entity = new Dimension();
+  expect(entity.dxftype()).toBe(TEST_TYPE);
+});
+
+it("test default new", () => {
+  const entity = Dimension.new({
+    handle: "ABBA",
+    owner: "0",
+    dxfattribs: {
+      color: "7",
+      defpoint: [1, 2, 3],
+    },
+  }) as Dimension;
+  expect(entity.dxf.layer).toBe("0");
+  expect(entity.dxf.color).toBe(7);
+  expect(entity.dxf.linetype).toBe("BYLAYER");
+  expect((entity.dxf.defpoint as Vec3).isEqual([1, 2, 3])).toBe(true);
+  expect((entity.dxf.defpoint as Vec3).x).toBe(1); // is not Vec3 compatible
+  expect((entity.dxf.defpoint as Vec3).y).toBe(2); // is not Vec3 compatible
+  expect((entity.dxf.defpoint as Vec3).z).toBe(3); // is not Vec3 compatible
+  // can set DXF R2007 value
+  entity.dxf.shadow_mode = 1;
+  expect(entity.dxf.shadow_mode).toBe(1);
+});
+
+describe("test load from text", () => {
+  it.each([
+    ["R12", ENTITY_R12],
+    ["R2000", ENTITY_R2000],
+  ])("loads %s", (_name, txt) => {
+    const entity = Dimension.fromText(txt) as Dimension;
+    expect(entity.dxf.layer).toBe("0");
+    expect(entity.dxf.color).toBe(256); // default color is 256 (by layer)
+    expect((entity.dxf.defpoint as Vec3).isEqual([0, 0, 0])).toBe(true);
+  });
+});
+
+describe("test write dxf", () => {
+  it.each([
+    [ENTITY_R2000, DXF2000],
+    [ENTITY_R12, DXF12],
+  ])("round-trips version %#", (txt, ver) => {
+    const expected = basicTagsFromText(txt);
+    const dimension = Dimension.fromText(txt) as Dimension;
+    const collector = new TagCollector(ver, true, true);
+    dimension.exportDxf(collector);
+    expect(collector.tags.map((t) => [t.code, t.value])).toEqual(
+      expected.map((t) => [t.code, t.value]),
+    );
+
+    const collector2 = new TagCollector(ver, true, false);
+    dimension.exportDxf(collector2);
+    expect(collector.hasAllTags(collector2)).toBe(true);
+  });
+});
+
+it("test missing block geometry name", () => {
+  const doc = newDoc();
+  const dim = Dimension.new({ doc }) as Dimension;
+  expect(dim.get_geometry_block()).toBeNull();
+});
+
+// PORT: `ezdxf.render.dim_base.format_text` — the dim_* render machinery is not
+// ported yet (W-F2).
+it.skip("test format text — needs render dim machinery, W-F2", () => {});
+
+// PORT: `ezdxf.render.dim_base.apply_dimpost` — needs render dim machinery, W-F2.
+it.skip("test apply dimpost — needs render dim machinery, W-F2", () => {});
+
+// PORT: `ezdxf.render.dim_base.apply_dimpost` — needs render dim machinery, W-F2.
+it.skip(
+  "test apply dimpost raises exception for invalid text format — needs render dim machinery, W-F2",
+  () => {},
+);
+
+it("test linear measurement without ocs", () => {
+  let measurement = linear_measurement(new Vec3(0, 0, 0), new Vec3(1, 0, 0));
+  expect(measurement).toBe(1);
+
+  measurement = linear_measurement(
+    new Vec3(0, 0, 0),
+    new Vec3(1, 0, 0),
+    Math.PI / 4,
+  );
+  expectApprox(measurement, 1.0 / Math.sqrt(2.0));
+
+  measurement = linear_measurement(
+    new Vec3(0, 0, 0),
+    new Vec3(1, 0, 0),
+    Math.PI / 2,
+  );
+  expectApprox(measurement, 0, 1e-6, 1e-12);
+});
+
+it("test dimension transform interface", () => {
+  const dim = new Dimension();
+  dim.dxf.insert = [1, 0, 0]; // OCS point
+  dim.dxf.defpoint = [0, 1, 0]; // WCS point
+  dim.dxf.angle = 45;
+
+  dim.transform(Matrix44.translate(1, 2, 3));
+  expect(new Vec3(2, 2, 3).isclose(dim.dxf.insert as Vec3)).toBe(true);
+  expect(new Vec3(1, 3, 3).isclose(dim.dxf.defpoint as Vec3)).toBe(true);
+  expectApprox(dim.dxf.angle as number, 45);
+
+  dim.transform(Matrix44.zRotate(Math.PI / 4));
+  expectApprox(dim.dxf.angle as number, 90);
+});
+
+// PORT: `msp.add_linear_dim` (graphicsfactory, W-F3), `dim.render()` (render dim
+// machinery, W-F2) and `doc.audit()` (Auditor, phase 6) are all unavailable.
+it.skip("test audit invalid dimstyle — needs Auditor (phase 6) + render, W-F2", () => {});
+
+it.skip("test audit invalid geometry block — needs Auditor (phase 6)", () => {});
+
+it.skip("test audit fake dimensional constraints — needs Auditor (phase 6)", () => {});
