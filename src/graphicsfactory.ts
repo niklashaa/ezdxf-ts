@@ -6,15 +6,17 @@
 // docs/PLAN_DOCUMENT.md (wave W6).
 //
 // ============================================================================
-// PORT SCOPE (per PLAN_DOCUMENT wave W6)
+// PORT SCOPE (per PLAN_DOCUMENT wave W6, extended through phase-5 GF-1)
 // ----------------------------------------------------------------------------
-// This is a MINIMAL port: only `new_entity` / `add_entity` plus the `add_*`
-// methods for entities already ported (LINE, POINT, CIRCLE, ARC, TEXT,
-// SOLID/TRACE/3DFACE, SHAPE, LWPOLYLINE) are implemented faithfully. Every other
-// `add_*` method (add_spline, add_insert, add_dimension, add_ellipse, …) throws
-// `Error("PORT: needs <entity>, phase 5")` so unported call paths fail loudly.
-// The dimension helpers, mtext-column helpers, blockref/attdef helpers and ACIS
-// helpers are all in that deferred set.
+// All `add_*` methods for entities ported so far are implemented faithfully:
+// LINE, POINT, CIRCLE, ARC, ELLIPSE, TEXT, SOLID/TRACE/3DFACE, SHAPE,
+// LWPOLYLINE, INSERT (blockref + auto_blockref), ATTDEF, POLYLINE family
+// (2d/3d/polymesh/polyface), MTEXT (+ all three column variants), SPLINE (+ the
+// control-frame / open / rational / cad helpers), HATCH, MPOLYGON, RAY, XLINE,
+// IMAGE and WIPEOUT. Still throwing `Error("PORT: needs <entity>, phase N")`
+// until its entity lands: add_mesh (MESH, D-mesh). The dimension helpers,
+// multileader/leader/mline helpers, underlay and ACIS helpers remain unported
+// (later waves).
 //
 // PORT — `Drawing`: the concrete `Drawing` document lands in the next wave; `doc`
 // is typed against the structural `DrawingLike` interface defined and exported
@@ -64,6 +66,8 @@ import type {
   Dictionary,
   Hatch,
   MPolygon,
+  Ray,
+  XLine,
 } from "./entities/index.js";
 import {
   makeStaticColumnsR2000,
@@ -85,10 +89,22 @@ import type { BlockRecordTable } from "./sections/table.js";
 // `BlocksSection` (W7) and is typed structurally.
 // ---------------------------------------------------------------------------
 
+/** PORT: structural view of an `AttDef` entity (entities/attrib.ts). */
+export interface AttDefLike {
+  dxfattribs(drop?: Set<string>): Record<string, unknown>;
+}
+
 /** PORT: structural view of a `BlockLayout` (layouts/blocklayout.ts). */
 export interface BlockLayoutLike {
   blockRecord: BlockRecord;
   readonly blockRecordHandle: string | null;
+  readonly name: string;
+  addBlockref(
+    name: string,
+    insert: UVec,
+    dxfattribs?: Record<string, unknown>,
+  ): Insert;
+  attdefs(): IterableIterator<AttDefLike>;
 }
 
 /** PORT: structural view of the `BlocksSection` (sections/blocks.ts). */
@@ -99,6 +115,7 @@ export interface BlocksLike {
     basePoint?: UVec,
     dxfattribs?: Record<string, unknown>,
   ): BlockLayoutLike;
+  newAnonymousBlock(typeChar?: string, basePoint?: UVec): BlockLayoutLike;
   get(name: string): BlockLayoutLike | null;
   /** PORT: Python `name in blocks`. */
   has(name: string): boolean;
@@ -337,18 +354,57 @@ export class CreatorInterface {
     return this.newEntity("INSERT", attribs) as unknown as Insert;
   }
 
-  // PORT: add_auto_blockref wraps INSERT + ATTRIBs into an anonymous block. The
-  // dependencies (blocks.newAnonymousBlock, BlockLayout.addBlockref/attdefs,
-  // Insert.add_attrib) are all ported now, but the wrapper is not exercised by
-  // any ported test and would require expanding the structural `DrawingLike`
-  // surface; kept throwing until a test drives it.
+  /**
+   * Add an {@link Insert} entity. This method adds for each {@link AttDef}
+   * entity, defined in the block definition, automatically an `Attrib` entity
+   * to the block reference and set (tag, value) DXF attributes of the ATTRIB
+   * entities by the (key, value) pairs (both as strings) of the `values` dict.
+   *
+   * The Attrib entities are placed relative to the insert point, which is equal
+   * to the block base point.
+   *
+   * This method wraps the INSERT and all the ATTRIB entities into an anonymous
+   * block, which produces the best visual results, especially for non-uniform
+   * scaled block references, because the transformation and scaling is done by
+   * the CAD application.
+   *
+   * @param name block name
+   * @param insert insert location as 2D/3D point in WCS
+   * @param values `Attrib` tag values as (tag, value) pairs
+   * @param dxfattribs additional DXF attributes
+   */
   addAutoBlockref(
-    _name: string,
-    _insert: UVec,
-    _values: Record<string, string>,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: add_auto_blockref pending (untested wrapper block).");
+    name: string,
+    insert: UVec,
+    values: Record<string, string>,
+    dxfattribs?: Record<string, unknown>,
+  ): Insert {
+    if (typeof name !== "string") {
+      throw new DXFValueError("Block name as string required.");
+    }
+
+    const unpack = (
+      attdefAttribs: Record<string, unknown>,
+    ): [string, string, UVec] => {
+      const tag = attdefAttribs["tag"] as string;
+      delete attdefAttribs["tag"];
+      const text = values[tag] ?? "";
+      const location = attdefAttribs["insert"] as UVec;
+      delete attdefAttribs["insert"];
+      return [tag, text, location];
+    };
+
+    const attribs = { ...(dxfattribs ?? {}) };
+    const autoblock = this.doc.blocks.newAnonymousBlock();
+    const blockref = autoblock.addBlockref(name, [0, 0]);
+    const blockdef = this.doc.blocks.get(name)!;
+    // ATTRIBs are placed relative to the base point
+    for (const attdef of blockdef.attdefs()) {
+      const attdefAttribs = attdef.dxfattribs(new Set(["prompt", "handle"]));
+      const [tag, text, location] = unpack(attdefAttribs);
+      blockref.addAttrib(tag, text, location, attdefAttribs);
+    }
+    return this.addBlockref(autoblock.name, insert, attribs);
   }
 
   /**
@@ -675,22 +731,47 @@ export class CreatorInterface {
     return mtext;
   }
 
-  // PORT: add_ray needs the RAY entity (phase 5).
+  /**
+   * Add a {@link Ray} that begins at `start` point and continues to infinity
+   * (construction line). (requires DXF R2000)
+   *
+   * @param start location 3D point in WCS
+   * @param unitVector 3D vector (x, y, z)
+   * @param dxfattribs additional DXF attributes
+   */
   addRay(
-    _start: UVec,
-    _unitVector: UVec,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs RAY, phase 5");
+    start: UVec,
+    unitVector: UVec,
+    dxfattribs?: Record<string, unknown>,
+  ): Ray {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("RAY requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["start"] = new Vec3(start);
+    attribs["unit_vector"] = new Vec3(unitVector).normalize();
+    return this.newEntity("RAY", attribs) as unknown as Ray;
   }
 
-  // PORT: add_xline needs the XLINE entity (phase 5).
+  /**
+   * Add an infinity {@link XLine} (construction line). (requires DXF R2000)
+   *
+   * @param start location 3D point in WCS
+   * @param unitVector 3D vector (x, y, z)
+   * @param dxfattribs additional DXF attributes
+   */
   addXline(
-    _start: UVec,
-    _unitVector: UVec,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs XLINE, phase 5");
+    start: UVec,
+    unitVector: UVec,
+    dxfattribs?: Record<string, unknown>,
+  ): XLine {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("XLINE requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["start"] = new Vec3(start);
+    attribs["unit_vector"] = new Vec3(unitVector).normalize();
+    return this.newEntity("XLINE", attribs) as unknown as XLine;
   }
 
   /**

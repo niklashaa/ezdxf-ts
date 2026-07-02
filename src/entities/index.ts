@@ -69,8 +69,20 @@ export { ObjectCollection } from "./objectcollection.js";
 export { MLineStyleCollection } from "./mline.js";
 export { MLeaderStyleCollection } from "./mleader.js";
 export { GroupCollection } from "./dxfgroups.js";
-// PORT: pending phase 5/6 — idbuffer, sun, oleframe, spatial_filter,
-// visualstyle.
+export { IDBuffer, FieldList, LayerFilter, acdb_id_buffer } from "./idbuffer.js";
+export { Sun, acdb_sun } from "./sun.js";
+export { VisualStyle, acdb_visualstyle } from "./visualstyle.js";
+export {
+  AcadTable,
+  AcadTableBlockContent,
+  TableStyle,
+  TableStyleManager,
+  acad_table_to_block,
+  read_acad_table_content,
+  acdb_table,
+  acdb_table_style,
+} from "./acadTable.js";
+// PORT: pending phase 5/6 — spatial_filter.
 export { Line, acdb_line } from "./line.js";
 export { Point, acdb_point } from "./point.js";
 export { Circle, acdb_circle } from "./circle.js";
@@ -156,7 +168,11 @@ export {
 export type { AbstractBoundaryPath, AbstractEdge } from "./boundaryPaths.js";
 export { Gradient, GradientType } from "./gradient.js";
 export { Pattern, PatternLine } from "./pattern.js";
+export { OLE2Frame } from "./oleframe.js";
+export { XLine, Ray, acdb_xline } from "./xline.js";
+export { Tolerance, acdb_tolerance } from "./tolerance.js";
+export { Light, acdb_light } from "./light.js";
 // PORT: pending phase 5 — mesh,
 // dimension, leader, underlay, viewport, mline, mleader, helix,
-// xline/ray, region/body/3dsolid (acis), tolerance, light, ...
+// region/body/3dsolid (acis), ...
 export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";
