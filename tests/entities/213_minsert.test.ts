@@ -4,6 +4,8 @@
 import { describe, it, expect } from "vitest";
 import { new as newDoc } from "../../src/filemanagement.js";
 import { Insert } from "../../src/entities/insert.js";
+import type { Vec3 } from "../../src/math/index.js";
+import type { DXFGraphic } from "../../src/entities/dxfgfx.js";
 
 function docWithPointBlock() {
   const doc = newDoc();
@@ -73,8 +75,22 @@ describe("MINSERT", () => {
       expect(minsert[1]!.dxf.insert.isEqual([10, 0])).toBe(true);
     });
 
-    // PORT: explode() needs `ezdxf.explode` (later phase).
-    it.skip("explode (needs ezdxf.explode)", () => {});
+    it("explode", () => {
+      const insert = makeInsert();
+      const db = insert.doc!.entitydb as unknown as { purge(): void; has(h: string | null): boolean };
+      const handle = insert.dxf.handle;
+      insert.grid([2, 2], [10, 10]);
+      const points = insert.explode();
+      db.purge();
+
+      expect(insert.isAlive).toBe(false);
+      expect(db.has(handle)).toBe(false);
+      expect(points.entities.length).toBe(4);
+      const point = points.entities[3]! as unknown as DXFGraphic;
+      expect(point.dxf.owner).not.toBeNull(); // not assigned to a layout
+      expect((point.getLayout() as unknown as { name: string }).name).toBe("Model");
+      expect((point.dxf.get("location") as Vec3).isEqual([10, 10])).toBe(true);
+    });
   });
 
   describe("insert attributes", () => {
@@ -98,8 +114,23 @@ describe("MINSERT", () => {
       expect(attribs[3]!.dxf.insert.isEqual([10, 10])).toBe(true);
     });
 
-    // PORT: explode() needs `ezdxf.explode` (later phase).
-    it.skip("explode (needs ezdxf.explode)", () => {});
+    it("explode", () => {
+      const insert = makeInsert();
+      const db = insert.doc!.entitydb as unknown as { purge(): void; has(h: string | null): boolean };
+      const handle = insert.dxf.handle;
+      insert.grid([2, 2], [10, 10]);
+      const entities = insert.explode();
+      db.purge();
+
+      expect(insert.isAlive).toBe(false);
+      expect(db.has(handle)).toBe(false);
+      expect(entities.entities.length).toBe(8);
+      // ATTRIB -> TEXT
+      const attrib = entities.query("TEXT").at(3) as unknown as DXFGraphic;
+      expect(attrib.dxf.owner).not.toBeNull(); // not assigned to a layout
+      expect((attrib.getLayout() as unknown as { name: string }).name).toBe("Model");
+      expect((attrib.dxf.get("insert") as Vec3).isEqual([10, 10])).toBe(true);
+    });
   });
 
   describe("rotated insert", () => {

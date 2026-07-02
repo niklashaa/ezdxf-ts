@@ -16,6 +16,8 @@ import type {
   SplineEdge,
 } from "../../src/entities/index.js";
 import { Vec2, Vec3, Matrix44, arcAngleSpanDeg } from "../../src/math/index.js";
+import { makePath } from "../../src/path/converter.js";
+import { haveCloseControlVertices } from "../../src/path/tools.js";
 import { expectApprox } from "../helpers.js";
 
 function m44(): Matrix44 {
@@ -175,8 +177,99 @@ describe.each([
   });
 });
 
-// PORT: WCS-mirror tests need ezdxf.path.make_path / have_close_control_vertices (phase 5).
-describe.skip("wcs mirror transformations (needs ezdxf.path, phase 5)", () => {
-  it("test wcs mirror transformations of clockwise oriented curves", () => {});
-  it("test wcs mirror transformations for all edge types", () => {});
+// mirror-x, mirror-y, mirror-xy
+const MIRROR_CASES: Array<[string, number, number]> = [
+  ["mirror-x", -1, 1],
+  ["mirror-y", 1, -1],
+  ["mirror-xy", -1, -1],
+];
+
+// conftest.py fixture "all_edge_types_hatch": an edge path with all edge types.
+function allEdgeTypesHatch(): Hatch {
+  const hatch = Hatch.new({
+    dxfattribs: {
+      layer: "0",
+      color: 2,
+      elevation: [0.0, 0.0, 0.0],
+      extrusion: [0.0, 0.0, 1.0],
+      pattern_name: "SOLID",
+      solid_fill: 1,
+      associative: 0,
+      hatch_style: 0,
+      pattern_type: 1,
+    },
+  }) as Hatch;
+  const ep = hatch.paths.addEdgePath(1);
+  ep.addArc([0.0, 13.0], 3.0, -90.0, 90.0, false); // clockwise ARC
+  ep.addEllipse([0.0, 5.0], [0.0, 5.0], 0.6, 180.0, 360.0, false); // clockwise ELLIPSE
+  ep.addLine([0.0, 0.0], [10.0, 0.0]); // LINE
+  ep.addEllipse([10.0, 5.0], [0.0, -5.0], 0.6, 0.0, 180.0, true); // ccw ELLIPSE
+  ep.addArc([10.0, 13.0], 3.0, 270.0, 450.0, true); // ccw ARC
+  ep.addSpline({
+    controlPoints: [
+      [10.0, 16.0],
+      [9.028174684192452, 16.0],
+      [6.824943218065775, 12.14285714285714],
+      [3.175056781934232, 19.85714285714287],
+      [0.9718253158075516, 16.0],
+      [0, 16.0],
+    ],
+    knotValues: [
+      0.0, 0.0, 0.0, 0.0, 2.91547594742265, 8.746427842267952, 11.6619037896906,
+      11.6619037896906, 11.6619037896906, 11.6619037896906,
+    ],
+    degree: 3,
+    periodic: 0,
+  });
+  return hatch;
+}
+
+describe("wcs mirror transformations", () => {
+  const kinds = ["arc", "ellipse"];
+  for (const kind of kinds) {
+    describe.each(MIRROR_CASES)(
+      `clockwise oriented curves (${kind}) %s`,
+      (_id, sx, sy) => {
+        it("has close control vertices after mirror", () => {
+          const hatch = Hatch.new() as Hatch;
+          const edgePath = hatch.paths.addEdgePath();
+          // A closed loop is required to get a path!
+          edgePath.addLine([15, 5], [5, 5]);
+          if (kind === "arc") {
+            edgePath.addArc([10, 5], 5, 0, 180, false);
+          } else {
+            edgePath.addEllipse([10, 5], [5, 0], 0.7, 0, 180, false);
+          }
+          const srcPath = makePath(hatch);
+          expect(srcPath.length > 1).toBe(true);
+
+          const m = Matrix44.scale(sx, sy, 1);
+          const transformedHatch = transformedCopy(hatch, m);
+
+          const expectedPath = srcPath.transform(m);
+          const pathOfTransformedHatch = makePath(transformedHatch);
+          expect(
+            haveCloseControlVertices(pathOfTransformedHatch, expectedPath),
+          ).toBe(true);
+        });
+      },
+    );
+  }
+
+  describe.each(MIRROR_CASES)("for all edge types %s", (_id, sx, sy) => {
+    it("has close control vertices after mirror", () => {
+      const hatch = allEdgeTypesHatch();
+      const srcPath = makePath(hatch);
+      expect(srcPath.length > 1).toBe(true);
+
+      const m = Matrix44.scale(sx, sy, 1);
+      const transformedHatch = transformedCopy(hatch, m);
+
+      const expectedPath = srcPath.transform(m);
+      const pathOfTransformedHatch = makePath(transformedHatch);
+      expect(
+        haveCloseControlVertices(pathOfTransformedHatch, expectedPath),
+      ).toBe(true);
+    });
+  });
 });

@@ -62,3 +62,5 @@ export * as const from "./lldxf/const.js";
 export * as entities from "./entities/index.js";
 export * as math from "./math/index.js";
 export * as colors from "./colors.js";
+export * as transform from "./transform.js";
+export * as explode from "./explode.js";

@@ -4,6 +4,7 @@
 import { describe, it, expect } from "vitest";
 import { ConstructionPolyline } from "../../src/math/polyline.js";
 import { Vec3 } from "../../src/math/vector.js";
+import { unitCircle } from "../../src/path/shapes.js";
 
 function poly1(): ConstructionPolyline {
   return new ConstructionPolyline([
@@ -322,8 +323,12 @@ describe("TestDivide", () => {
 
 describe("TestApproximationAccuracy", () => {
   it.skip("unit circle — needs ezdxf.entities.Circle, phase 5", () => {});
-  // PORT: still skipped — upstream uses `ezdxf.path.unit_circle()` from
-  // path/shapes.py, which is deferred to a later path bundle (P4); make_path
-  // alone does not cover it.
-  it.skip("unit circle by path — needs ezdxf.path.shapes (bundle P4)", () => {});
+
+  it("unit circle by path", () => {
+    const p = unitCircle();
+    const cp = new ConstructionPolyline(p.flattening(0.01, 16));
+    expect(cp.isClosed).toBe(true);
+    expect(cp.count > 60).toBe(true);
+    expect(Math.abs(cp.length - 2 * Math.PI) < 0.002).toBe(true);
+  });
 });

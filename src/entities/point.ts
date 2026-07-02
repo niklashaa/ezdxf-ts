@@ -33,6 +33,7 @@ import { DXFGraphic, acdb_entity, acdb_entity_group_codes } from "./dxfgfx.js";
 import * as factory from "./factory.js";
 import type { DXFNamespace } from "./dxfns.js";
 import type { AbstractTagWriter } from "../lldxf/tagwriter.js";
+import { virtualEntities as renderPointVirtualEntities } from "../render/point.js";
 
 export const acdb_point: DefSubclass = new DefSubclass("AcDbPoint", {
   // Point location:
@@ -110,10 +111,20 @@ export class Point extends DXFGraphic {
    * Yields the graphical representation of POINT as virtual DXF primitives
    * (LINE and CIRCLE). The dimensionless point is rendered as zero-length line!
    *
-   * PORT: needs `ezdxf.render.point`, a phase-5 module.
+   * Check for this condition:
+   *
+   *     e.dxftype() == 'LINE' and e.dxf.start.isclose(e.dxf.end)
+   *
+   * if the rendering engine can't handle zero-length lines.
+   *
+   * @param pdsize point size in drawing units
+   * @param pdmode point styling mode
    */
-  *virtualEntities(_pdsize = 1, _pdmode = 0): IterableIterator<DXFGraphic> {
-    throw new Error("PORT: needs render.point, phase 5");
+  *virtualEntities(pdsize = 1, pdmode = 0): IterableIterator<DXFGraphic> {
+    for (const e of renderPointVirtualEntities(this, pdsize, pdmode)) {
+      e.setSourceOfCopy(this);
+      yield e;
+    }
   }
 
   override ocs(): OCS {

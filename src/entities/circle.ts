@@ -41,7 +41,7 @@ import {
   mergeGroupCodeMappings,
 } from "../lldxf/attributes.js";
 import type { ValidatorFn } from "../lldxf/attributes.js";
-import { DXF12, SUBCLASS_MARKER } from "../lldxf/const.js";
+import { DXF12, SUBCLASS_MARKER, DXFValueError } from "../lldxf/const.js";
 import { DXFEntity, base_class } from "./dxfentity.js";
 import type { SubclassProcessor } from "./dxfentity.js";
 import {
@@ -49,7 +49,10 @@ import {
   acdb_entity,
   acdb_entity_group_codes,
   elevationToZAxis,
+  addEntity,
+  replaceEntity,
 } from "./dxfgfx.js";
+import { Ellipse } from "./ellipse.js";
 import type { DXFNamespace } from "./dxfns.js";
 import type { AbstractTagWriter } from "../lldxf/tagwriter.js";
 import * as factory from "./factory.js";
@@ -204,10 +207,23 @@ export class Circle extends DXFGraphic {
   /**
    * Convert the CIRCLE/ARC entity to an Ellipse entity.
    *
-   * PORT: needs layout conversion helpers, phase 5.
+   * Adds the new ELLIPSE entity to the entity database and to the same layout as
+   * the source entity.
+   *
+   * @param replace replace (delete) source entity by ELLIPSE entity if `true`
    */
-  toEllipse(_replace = true): never {
-    throw new Error("PORT: needs layout conversion helpers, phase 5");
+  toEllipse(replace = true): Ellipse {
+    const layout = this.getLayout();
+    if (layout === null) {
+      throw new DXFValueError("valid layout required");
+    }
+    const ellipse = Ellipse.fromArc(this);
+    if (replace) {
+      replaceEntity(this, ellipse, layout);
+    } else {
+      addEntity(ellipse, layout);
+    }
+    return ellipse;
   }
 
   /**

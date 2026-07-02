@@ -38,6 +38,7 @@ import {
 import { Vec3, globalBsplineInterpolation, fitPointsToCadCv } from "./math/index.js";
 import type { UVec } from "./math/index.js";
 import * as factory from "./entities/factory.js";
+import { ARROWS } from "./render/arrows.js";
 import type { EntityDB } from "./entitydb.js";
 import type {
   DXFGraphic,
@@ -1002,5 +1003,33 @@ export class CreatorInterface {
       doc.objects.setWipeoutVariables(0);
     }
     return wipeout;
+  }
+
+  /**
+   * Render an arrow as basic DXF entities into the layout, returns the
+   * connection point as `Vec3`.
+   */
+  addArrow(
+    name: string,
+    insert: UVec,
+    size = 1.0,
+    rotation = 0,
+    dxfattribs?: Record<string, unknown>,
+  ): Vec3 {
+    return ARROWS.renderArrow(this, name, insert, size, rotation, dxfattribs).vec3;
+  }
+
+  /**
+   * Insert an arrow as a block reference into the layout, returns the
+   * connection point as `Vec3`.
+   */
+  addArrowBlockref(
+    name: string,
+    insert: UVec,
+    size = 1.0,
+    rotation = 0,
+    dxfattribs?: Record<string, unknown>,
+  ): Vec3 {
+    return ARROWS.insertArrow(this, name, insert, size, rotation, dxfattribs).vec3;
   }
 }

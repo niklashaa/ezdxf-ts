@@ -36,6 +36,7 @@ import {
   SUBCLASS_MARKER,
   DXFValueError,
   DXFKeyError,
+  DXFStructureError,
 } from "../lldxf/const.js";
 import {
   Vec3,
@@ -66,6 +67,10 @@ import {
 import { LinkedEntities } from "./subentity.js";
 import type { Attrib, AttDef } from "./attrib.js";
 import * as factory from "./factory.js";
+import {
+  explodeBlockReference,
+  virtualBlockReferenceEntities,
+} from "../explode.js";
 import type { DXFEntity } from "./dxfentity.js";
 import type { AbstractTagWriter } from "../lldxf/tagwriter.js";
 
@@ -569,26 +574,39 @@ export class Insert extends LinkedEntities {
   }
 
   /**
-   * Explodes the block reference entities into the target layout.
-   *
-   * PORT: needs `ezdxf.explode` (`explode_block_reference`), a later phase.
+   * Explodes the block reference entities into the target layout, if target
+   * layout is undefined, the layout of the block reference will be used. This
+   * method destroys the source block reference entity.
    */
-  explode(_targetLayout?: unknown, _opts?: { redrawOrder?: boolean }): EntityQuery {
-    throw new Error("PORT: Insert.explode needs ezdxf.explode (later phase).");
+  explode(targetLayout?: unknown, opts: { redrawOrder?: boolean } = {}): EntityQuery {
+    let layout = targetLayout as never;
+    if (layout == null) {
+      layout = this.getLayout() as never;
+      if (layout == null) {
+        throw new DXFStructureError(
+          "INSERT without layout assignment, specify target layout",
+        );
+      }
+    }
+    return explodeBlockReference(this, layout, {
+      redrawOrder: opts.redrawOrder ?? false,
+    });
   }
 
   /**
    * Yields the transformed referenced block content as virtual entities.
    *
-   * PORT: needs `ezdxf.explode` (`virtual_block_reference_entities`).
+   * These entities are not stored in the entity database, have no handle and
+   * are not assigned to any layout.
    */
-  *virtualEntities(_opts?: {
+  *virtualEntities(opts: {
     skippedEntityCallback?: (e: DXFGraphic, reason: string) => void;
     redrawOrder?: boolean;
-  }): IterableIterator<DXFGraphic> {
-    throw new Error(
-      "PORT: Insert.virtualEntities needs ezdxf.explode (later phase).",
-    );
+  } = {}): IterableIterator<DXFGraphic> {
+    yield* virtualBlockReferenceEntities(this, {
+      skippedEntityCallback: opts.skippedEntityCallback,
+      redrawOrder: opts.redrawOrder ?? false,
+    });
   }
 
   /**

@@ -54,6 +54,9 @@ import { DXFGraphic, acdb_entity } from "./dxfgfx.js";
 import type { DXFNamespace } from "./dxfns.js";
 import { default_copy, type CopyStrategy } from "./copy.js";
 import * as factory from "./factory.js";
+import { virtualLwpolylineEntities } from "../render/polylineRenderer.js";
+import { explodeEntity } from "../explode.js";
+import type { EntityQuery } from "../query.js";
 
 export { LWPolyline, FORMAT_CODES };
 
@@ -405,15 +408,22 @@ class LWPolyline extends DXFGraphic {
    * (LINE or ARC).
    */
   *virtualEntities(): IterableIterator<DXFGraphic> {
-    throw new Error("PORT: needs render/explode, phase 5");
+    for (const e of virtualLwpolylineEntities(this)) {
+      (e as unknown as DXFGraphic).setSourceOfCopy(this);
+      yield e as unknown as DXFGraphic;
+    }
   }
 
   /**
    * Explode the LWPOLYLINE entity as DXF primitives (LINE or ARC) into the
-   * target layout.
+   * target layout, if the target layout is undefined, the target layout is the
+   * layout of the source entity. This method destroys the source entity.
    */
-  explode(_targetLayout?: unknown): unknown {
-    throw new Error("PORT: needs render/explode, phase 5");
+  explode(targetLayout?: unknown): EntityQuery {
+    return explodeEntity(
+      this as unknown as DXFGraphic,
+      (targetLayout as never) ?? null,
+    );
   }
 }
 

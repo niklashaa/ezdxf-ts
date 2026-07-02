@@ -176,3 +176,7 @@ export { Light, acdb_light } from "./light.js";
 // dimension, leader, underlay, viewport, mline, mleader, helix,
 // region/body/3dsolid (acis), ...
 export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";
+export {
+  TemporaryTransformation,
+  TransformByBlockReference,
+} from "./temporaryTransform.js";

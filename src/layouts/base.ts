@@ -32,6 +32,7 @@ import { EntityQuery } from "../query.js";
 import { groupby, type KeyFunc } from "../groupby.js";
 import { EntityDB, EntitySpace } from "../entitydb.js";
 import { CreatorInterface, type DrawingLike } from "../graphicsfactory.js";
+import { _setVirtualLayout } from "../render/arrows.js";
 
 export const SUPPORTED_FOREIGN_ENTITY_TYPES: ReadonlySet<string> = new Set([
   "ARC",
@@ -467,5 +468,11 @@ export class VirtualLayout extends AbstractLayout {
     this.deleteAllEntities();
   }
 }
+
+// PORT: register VirtualLayout with render/arrows.ts, which needs it in
+// `ARROWS.virtualEntities` but cannot statically import it without an eval-time
+// import cycle (mirrors upstream's function-local `from ezdxf.layouts import
+// VirtualLayout`).
+_setVirtualLayout(VirtualLayout);
 
 // Re-export so `unbind`'s structural `unlinkEntity` contract is documented here.

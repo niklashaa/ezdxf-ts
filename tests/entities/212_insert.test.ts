@@ -385,9 +385,11 @@ describe("Insert", () => {
     expect(factory.isBound(insert.attribs[0] as never, doc as never)).toBe(true);
   });
 
-  // PORT: virtual_entities()/explode() need `ezdxf.explode` and the
-  // SupportsVirtualEntities protocol from `ezdxf.protocols` (later phase).
-  describe.skip("SupportsVirtualEntities protocol (needs explode + protocols)", () => {
+  // PORT: `ezdxf.explode` (Insert.virtualEntities) is ported and exercised by
+  // tests/tools/526_explode.test.ts, but these two tests specifically need the
+  // `SupportsVirtualEntities` protocol / `query_virtual_entities` from
+  // `ezdxf.protocols`, an unported phase-6 module.
+  describe.skip("SupportsVirtualEntities protocol (needs ezdxf.protocols, phase 6)", () => {
     it("supports virtual entities protocol", () => {});
     it("query virtual entities", () => {});
   });

@@ -271,11 +271,13 @@ export class DXFGraphic extends DXFEntity {
   override postNewHook(): void {
     if (this.doc) {
       const linetypes = (this.doc as unknown as { linetypes: { has(name: string): boolean } | Iterable<unknown> }).linetypes;
-      // PORT: Python `self.dxf.linetype not in self.doc.linetypes`.
-      if (!linetypesContains(linetypes, this.dxf.get("linetype") as string)) {
-        throw new DXFInvalidLineType(
-          `Linetype "${this.dxf.get("linetype")}" not defined.`,
-        );
+      // PORT: Python `self.dxf.linetype not in self.doc.linetypes`. Attribute
+      // access (not `.get()`) applies the DXFAttr default ("BYLAYER") when the
+      // linetype is unset — required for entities created via `factory.new`
+      // without an explicit linetype (e.g. render/polyline virtual entities).
+      const linetype = (this.dxf as unknown as { linetype: string }).linetype;
+      if (!linetypesContains(linetypes, linetype)) {
+        throw new DXFInvalidLineType(`Linetype "${linetype}" not defined.`);
       }
     }
   }
@@ -832,8 +834,9 @@ export function replaceEntity(
     throw new Error("AssertionError: layout is not None");
   }
   target.dxf.handle = source.dxf.handle;
-  // PORT: Python `source in layout` — the layout `__contains__` check (phase 4).
-  if ((layout as unknown as { contains(e: DXFEntity): boolean }).contains(source)) {
+  // PORT: Python `source in layout` — the layout `__contains__` check, ported
+  // as `has()` on Layout / BlockLayout.
+  if ((layout as unknown as { has(e: DXFEntity): boolean }).has(source)) {
     layout.deleteEntity(source);
     if (layout.doc) {
       factory.bind(target, layout.doc);
@@ -899,11 +902,31 @@ function linetypesContains(
   linetypes: { has(name: string): boolean } | Iterable<unknown>,
   name: string,
 ): boolean {
-  if (typeof (linetypes as { has?: unknown }).has === "function") {
-    return (linetypes as { has(name: string): boolean }).has(name);
+  // PORT: Python `name in doc.linetypes`. The LineTypeTable exposes membership
+  // as `contains`/`hasEntry` (there is no `has`); fall back to iterating the
+  // entries by name.
+  const table = linetypes as {
+    contains?: (name: string) => boolean;
+    hasEntry?: (name: string) => boolean;
+    has?: (name: string) => boolean;
+  };
+  // The table membership methods (`key(name)`) require a string; a
+  // non-string/undefined name is never a table entry.
+  if (typeof name === "string") {
+    if (typeof table.contains === "function") {
+      return table.contains(name);
+    }
+    if (typeof table.hasEntry === "function") {
+      return table.hasEntry(name);
+    }
+    if (typeof table.has === "function") {
+      return table.has(name);
+    }
   }
   for (const lt of linetypes as Iterable<unknown>) {
-    if (lt === name) {
+    const ltName =
+      typeof lt === "string" ? lt : (lt as { dxf?: { name?: string } })?.dxf?.name;
+    if (ltName === name) {
       return true;
     }
   }

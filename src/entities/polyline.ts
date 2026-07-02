@@ -78,6 +78,9 @@ import { LinkedEntities } from "./subentity.js";
 import { FORMAT_CODES } from "./lwpolyline.js";
 import type { DXFNamespace } from "./dxfns.js";
 import * as factory from "./factory.js";
+import { virtualPolylineEntities } from "../render/polylineRenderer.js";
+import { explodeEntity } from "../explode.js";
+import type { EntityQuery } from "../query.js";
 
 export {
   Polyline,
@@ -612,18 +615,22 @@ class Polyline extends LinkedEntities {
    * Explode the POLYLINE entity as DXF primitives (LINE, ARC or 3DFACE) into the
    * target layout.
    */
-  explode(_targetLayout?: unknown): never {
-    // PORT: needs ezdxf.explode.explode_entity (phase 5).
-    throw new Error("PORT: needs render/explode, phase 5");
+  explode(targetLayout?: unknown): EntityQuery {
+    return explodeEntity(
+      this as unknown as DXFGraphic,
+      (targetLayout as never) ?? null,
+    );
   }
 
   /**
    * Yields the graphical representation of POLYLINE as virtual DXF primitives
    * (LINE, ARC or 3DFACE).
    */
-  virtualEntities(): never {
-    // PORT: needs ezdxf.render.polyline.virtual_polyline_entities (phase 5).
-    throw new Error("PORT: needs render/explode, phase 5");
+  *virtualEntities(): IterableIterator<DXFGraphic> {
+    for (const e of virtualPolylineEntities(this)) {
+      (e as unknown as DXFGraphic).setSourceOfCopy(this);
+      yield e as unknown as DXFGraphic;
+    }
   }
 
   /** Audit and repair the POLYLINE entity. */

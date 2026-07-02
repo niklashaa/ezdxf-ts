@@ -9,6 +9,9 @@ import { TagCollector, basicTagsFromText } from "../../src/lldxf/tagwriter.js";
 import type { DXFTag } from "../../src/lldxf/types.js";
 import { Matrix44 } from "../../src/math/index.js";
 import { expectApprox } from "../helpers.js";
+import { explodeEntity } from "../../src/explode.js";
+import { DXFTypeError } from "../../src/lldxf/const.js";
+import type { DXFGraphic } from "../../src/entities/dxfgfx.js";
 
 const TEST_TYPE = "POINT";
 
@@ -196,9 +199,18 @@ it("fast translation", () => {
   expect(point.dxf.location.isEqual([3, 5, 7])).toBe(true);
 });
 
-// PORT: `explode_entity` needs ezdxf.explode (render/explode), a phase-5 module.
-it.skip("do not explode point entity (needs explode, phase 5)", () => {});
+it("do not explode point entity", () => {
+  const point = new Point();
+  // POINT is in EXCLUDE_FROM_EXPLODE, so explode_entity raises DXFTypeError
+  // before the missing-document check.
+  expect(() => explodeEntity(point as unknown as DXFGraphic)).toThrow(DXFTypeError);
+});
 
-// PORT: `point.virtual_entities()` needs ezdxf.render.point, a phase-5 module;
-// our Point.virtualEntities() throws "PORT: needs render.point, phase 5".
-it.skip("virtual sub entities (needs render, phase 5)", () => {});
+it("virtual sub entities", () => {
+  const point = new Point();
+  const entities = [...point.virtualEntities()];
+  expect(entities.length).toBe(1);
+  const e = entities[0]!;
+  expect(e.isCopy).toBe(true);
+  expect(e.sourceOfCopy).toBe(point);
+});
