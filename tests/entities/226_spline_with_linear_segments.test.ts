@@ -1,11 +1,11 @@
 // Port of upstream/tests/test_02_dxf_graphics/test_226_spline_with_linear_segments.py
 // Copyright (c) 2021, Manfred Moitzi
 // License: MIT License
-//
-// PORT — "test_make_path" needs `ezdxf.path.make_path` (path module, not yet
-// ported), so it is skipped.
 import { it, expect } from "vitest";
 import { Spline } from "../../src/entities/spline.js";
+import { makePath } from "../../src/path/converter.js";
+import type { Path } from "../../src/path/path.js";
+import { Command } from "../../src/path/commands.js";
 
 function makeSplineWithLinearSegments(): Spline {
   const s = new Spline();
@@ -96,10 +96,19 @@ it("test flatten spline", () => {
   expect(points.length).toBe(161);
 });
 
-// PORT: needs ezdxf.path.make_path (path module, phase 5/6).
-it.skip("test make path", () => {
-  // const spline = makeSplineWithLinearSegments();
-  // const path = makePath(spline);
-  // expect(path.length).toBe(22);
-  // expect(linearSegments(path)).toBe(12);
+it("test make path", () => {
+  const spline = makeSplineWithLinearSegments();
+  const path = makePath(spline);
+  expect(path.length).toBe(22);
+  expect(linearSegments(path)).toBe(12);
 });
+
+function linearSegments(path: Path): number {
+  let count = 0;
+  for (const curve of path) {
+    if (curve.type === Command.LINE_TO) {
+      count += 1;
+    }
+  }
+  return count;
+}

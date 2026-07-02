@@ -1,11 +1,12 @@
 // Port of upstream/tests/test_02_dxf_graphics/test_220_lwpolyline_3.py
 // Copyright (c) 2021, Manfred Moitzi
 // License: MIT License
-import { it } from "vitest";
+import { it, expect } from "vitest";
 // PORT: importing the entity module registers LWPOLYLINE with the factory.
 import "../../src/entities/lwpolyline.js";
 import * as factory from "../../src/entities/factory.js";
 import type { LWPolyline } from "../../src/entities/lwpolyline.js";
+import { makePath } from "../../src/path/converter.js";
 
 function i329(): LWPolyline {
   const e = factory.new("LWPOLYLINE", {
@@ -35,8 +36,10 @@ function i329(): LWPolyline {
   return e;
 }
 
-// PORT: make_path lives in ezdxf.path (render, phase 5).
-it.skip("test lwpolyline to path — needs ezdxf.path, phase 5", () => {
-  const p = i329();
-  void p;
+it("test lwpolyline to path", () => {
+  const p = makePath(i329());
+  expect(p.length).toBe(18);
+
+  const vertices = [...p.flattening(0.01)];
+  expect(vertices.length).toBe(141);
 });

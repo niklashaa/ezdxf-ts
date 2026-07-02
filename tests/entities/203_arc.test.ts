@@ -8,6 +8,7 @@ import { ENTITY_CLASSES } from "../../src/entities/factory.js";
 import { DXF12, DXF2000 } from "../../src/lldxf/const.js";
 import { TagCollector, basicTagsFromText } from "../../src/lldxf/tagwriter.js";
 import { expectApprox } from "../helpers.js";
+import { makePath } from "../../src/path/converter.js";
 
 const TEST_CLASS = Arc;
 const TEST_TYPE = "ARC";
@@ -271,8 +272,19 @@ it("test arc flattening returns Vec3", () => {
   expect(points[0]).toBeInstanceOf(Vec3); // must return Vec3() instances
 });
 
-it.skip("test 360 deg arc transformation (needs path.make_path, phase 5)", () => {
-  // Upstream uses ezdxf.path.make_path — a phase-5 module.
+it("test 360 deg arc transformation", () => {
+  const arc = Arc.new({
+    dxfattribs: { radius: 1, start_angle: 0, end_angle: 360 },
+  }) as Arc;
+  const count1 = [...makePath(arc).flattening(0.01)].length;
+  arc.transform(Matrix44.translate(1, 0, 0));
+  const count2 = [...makePath(arc).flattening(0.01)].length;
+  expect(count1).toBe(count2);
+
+  arc.transform(Matrix44.zRotate(Math.PI / 2));
+  const p = makePath(arc);
+  const count3 = [...p.flattening(0.01)].length;
+  expect(count1).toBe(count3);
 });
 
 describe("test 30 deg arc reflexion", () => {

@@ -322,5 +322,8 @@ describe("TestDivide", () => {
 
 describe("TestApproximationAccuracy", () => {
   it.skip("unit circle — needs ezdxf.entities.Circle, phase 5", () => {});
-  it.skip("unit circle by path — needs ezdxf.path, phase 5", () => {});
+  // PORT: still skipped — upstream uses `ezdxf.path.unit_circle()` from
+  // path/shapes.py, which is deferred to a later path bundle (P4); make_path
+  // alone does not cover it.
+  it.skip("unit circle by path — needs ezdxf.path.shapes (bundle P4)", () => {});
 });

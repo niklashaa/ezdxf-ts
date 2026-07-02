@@ -1,13 +1,15 @@
 // Ported from ezdxf/tests/test_06_math/test_661_is_face_normal_pointing_outwards.py
 //
-// PORT: upstream builds meshes via ezdxf.render.forms (cube/torus/cone,
-// unported, phase 5). The cube is a trivial 8-vertex/6-quad fixture and is
-// inlined here (matching forms._cube0_vertices + forms.cube_faces). The
-// torus(minor_count=11) and cone(3) cases need the full mesh generators and are
-// skipped with a reason.
+// PORT: upstream builds meshes via ezdxf.render.forms (cube/torus/cone). The
+// cube is a trivial 8-vertex/6-quad fixture and is inlined here (matching
+// forms._cube0_vertices + forms.cube_faces); the torus and cone cases use the
+// ported render.forms generators.
 import { describe, it, expect } from "vitest";
 import { Vec3 } from "../../src/math/vector";
 import { isFaceNormalPointingOutwards } from "../../src/math/construct3d";
+import * as forms from "../../src/render/forms.js";
+
+const COUNT = 11;
 
 // ezdxf.render.forms._cube0_vertices ('mass' center at origin)
 const CUBE0_VERTICES = [
@@ -53,7 +55,29 @@ describe("is_face_normal_pointing_outwards", () => {
     });
   });
 
-  it.skip("torus with ccw vertex orientation — needs render.forms.torus, phase 5", () => {});
-  it.skip("torus with clockwise vertex orientation — needs render.forms.torus, phase 5", () => {});
-  it.skip("flipped cone — needs render.forms.cone, phase 5", () => {});
+  it("torus with ccw vertex orientation", () => {
+    const mesh = forms.torus(16, COUNT);
+    const faces = [...mesh.facesAsVertices()];
+    faces.forEach((face, index) => {
+      expect(isFaceNormalPointingOutwards(faces, face), `index = ${index}`).toBe(true);
+    });
+  });
+
+  it("torus with clockwise vertex orientation", () => {
+    const mesh = forms.torus(16, COUNT);
+    mesh.flipNormals();
+    const faces = [...mesh.facesAsVertices()];
+    faces.forEach((face, index) => {
+      expect(isFaceNormalPointingOutwards(faces, face), `index = ${index}`).toBe(false);
+    });
+  });
+
+  it("flipped cone", () => {
+    const cone = forms.cone(3);
+    cone.flipNormals();
+    const faces = [...cone.facesAsVertices()];
+    faces.forEach((face, index) => {
+      expect(isFaceNormalPointingOutwards(faces, face), `index = ${index}`).toBe(false);
+    });
+  });
 });
