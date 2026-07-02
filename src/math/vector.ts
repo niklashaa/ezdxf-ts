@@ -25,12 +25,15 @@ export class ZeroDivisionError extends Error {
   }
 }
 
+// PORT: CPython computes deg * (pi/180) — the factor is a compile-time
+// constant, so multiply by it rather than (deg*pi)/180, which differs by
+// ~1 ULP and can flip boundary comparisons downstream (see tests/math/643).
 function radians(deg: number): number {
-  return (deg * Math.PI) / 180;
+  return deg * (Math.PI / 180);
 }
 
 function degrees(rad: number): number {
-  return (rad * 180) / Math.PI;
+  return rad * (180 / Math.PI);
 }
 
 /**

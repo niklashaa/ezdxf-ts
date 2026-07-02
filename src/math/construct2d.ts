@@ -248,6 +248,11 @@ export function circleRadius3p(a: Vec3, b: Vec3, c: Vec3): number {
   const cb = c.sub(b);
   const upper = ba.magnitude * ca.magnitude * cb.magnitude;
   const lower = ba.cross(ca).magnitude * 2.0;
+  // PORT: Python `upper / lower` raises ZeroDivisionError for collinear points
+  // (lower == 0); callers such as parametrize.arc_distances rely on that.
+  if (lower === 0) {
+    throw new ZeroDivisionError();
+  }
   return upper / lower;
 }
 

@@ -302,10 +302,19 @@ export class Evaluator {
     this._controlPoints = controlPoints;
   }
 
+  /**
+   * Control point access with Python negative-index wrapping. Unclamped
+   * (periodic) splines can produce `span - p + i < 0`; upstream relies on
+   * Python list indexing wrapping to the end (see test_weired_closed_spline).
+   */
+  private cp(index: number): Vec3 {
+    const cps = this._controlPoints;
+    return index < 0 ? cps[cps.length + index]! : cps[index]!;
+  }
+
   point(u: number): Vec3 {
     // Source: The NURBS Book: Algorithm A3.1
     const basis = this._basis;
-    const controlPoints = this._controlPoints;
     if (isClose(u, basis.maxT)) {
       u = basis.maxT;
     }
@@ -315,7 +324,7 @@ export class Evaluator {
     const N = basis.basisFuncs(span, u);
     const terms: Vec3[] = [];
     for (let i = 0; i <= p; i++) {
-      terms.push(controlPoints[span - p + i]!.mul(N[i]!));
+      terms.push(this.cp(span - p + i).mul(N[i]!));
     }
     return Vec3.sum(terms);
   }
@@ -330,7 +339,6 @@ export class Evaluator {
   derivative(u: number, n = 1): Vec3[] {
     // Source: The NURBS Book: Algorithm A3.2
     const basis = this._basis;
-    const controlPoints = this._controlPoints;
     if (isClose(u, basis.maxT)) {
       u = basis.maxT;
     }
@@ -344,14 +352,16 @@ export class Evaluator {
       const CKw: Vec3[] = [];
       const wders: number[] = [];
       const weights = basis.weights;
+      const weightAt = (i: number): number =>
+        i < 0 ? weights[weights.length + i]! : weights[i]!;
       for (let k = 0; k <= n; k++) {
         let v = NULLVEC;
         let wder = 0.0;
         for (let j = 0; j <= p; j++) {
           const index = span - p + j;
-          const basFuncWeight = basisFuncsDers[k]![j]! * weights[index]!;
+          const basFuncWeight = basisFuncsDers[k]![j]! * weightAt(index);
           // control_point * weight * bas_func_der = (x*w, y*w, z*w) * bas_func_der
-          v = v.add(controlPoints[index]!.mul(basFuncWeight));
+          v = v.add(this.cp(index).mul(basFuncWeight));
           wder += basFuncWeight;
         }
         CKw.push(v);
@@ -372,7 +382,7 @@ export class Evaluator {
       for (let k = 0; k <= n; k++) {
         const terms: Vec3[] = [];
         for (let j = 0; j <= p; j++) {
-          terms.push(controlPoints[span - p + j]!.mul(basisFuncsDers[k]![j]!));
+          terms.push(this.cp(span - p + j).mul(basisFuncsDers[k]![j]!));
         }
         CK.push(Vec3.sum(terms));
       }

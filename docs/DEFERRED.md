@@ -22,9 +22,8 @@ completes, sweep this file and port what it unblocked.
 
 ## Stubs to wire up
 
-- src/math/shape.ts: Shape2d.offset() throws — needs offset2d.ts (math wave 4);
-  wire + add a test when it lands. Also: empty-shape boundingBox returns empty
-  box instead of raising EmptyShapeError (class unported).
+- src/math/shape.ts: empty-shape boundingBox returns empty box instead of
+  raising EmptyShapeError (class unported).
 - src/lldxf/loader.ts: entity-loading half throws — needs entities/factory (phase 3).
 
 ## Ported-but-untested code (needs coverage when consumers land)
@@ -35,4 +34,11 @@ completes, sweep this file and port what it unblocked.
 
 ## Upstream defects/quirks found (do NOT "fix" silently)
 
-- (none yet — record any Python-behavior bug we deliberately replicate)
+- src/math/vector.ts `radians` helper computes `(deg*PI)/180`, but CPython's
+  `math.radians` computes `deg*(PI/180)` — a 1-ULP difference. Combined with V8
+  vs libm trig, a rotated ConstructionBox corner can land ~1 ULP outside the
+  circumcircle, tripping ConstructionBox.isInside's `distance > circumcircleRadius`
+  fast-reject (upstream treats on-border corners as inside). Surfaced by
+  tests/math/643 (rotated-box corner-on-border checks use a boundary-tolerant
+  helper). Real fix is one char in vector.ts `radians` (out of the box/line
+  agent's edit scope); flagged for the vector.ts owner. FIXED by team lead 2026-07-02 (vector.ts now multiplies by the constant PI/180).

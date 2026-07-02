@@ -109,6 +109,50 @@ describe("Shape2d", () => {
     expect(bbox.inside([3, 3])).toBe(false);
   });
 
+  it("offsets an open shape to the left of its segments", () => {
+    // derived from offset_vertices_2d: a horizontal segment offset +1 moves up.
+    const s = new Shape2d([
+      [1, 2],
+      [5, 2],
+    ]);
+    const off = s.offset(1);
+    expect(off).toBeInstanceOf(Shape2d);
+    expect(off.length).toBe(2);
+    expect(off.at(0).isclose([1, 3])).toBe(true);
+    expect(off.at(1).isclose([5, 3])).toBe(true);
+    // source shape is unmodified
+    expect(s.at(0).isclose([1, 2])).toBe(true);
+  });
+
+  it("offsets a closed square inward", () => {
+    // closed square offset +1 shrinks it (offset is 'left' of each segment).
+    const s = new Shape2d([
+      [0, 0],
+      [5, 0],
+      [5, 5],
+      [0, 5],
+    ]);
+    const off = s.offset(1, true);
+    expect(off.length).toBe(4);
+    expect(off.at(0).isclose([1, 1])).toBe(true);
+    expect(off.at(1).isclose([4, 1])).toBe(true);
+    expect(off.at(2).isclose([4, 4])).toBe(true);
+    expect(off.at(3).isclose([1, 4])).toBe(true);
+  });
+
+  it("offsets an open shape with collinear vertices", () => {
+    const s = new Shape2d([
+      [1, 2],
+      [5, 2],
+      [9, 2],
+    ]);
+    const off = s.offset(1);
+    expect(off.length).toBe(3);
+    expect(off.at(0).isclose([1, 3])).toBe(true);
+    expect(off.at(1).isclose([5, 3])).toBe(true);
+    expect(off.at(2).isclose([9, 3])).toBe(true);
+  });
+
   it("computes the convex hull as a new shape", () => {
     // interior point (1,1) must be dropped from the hull of the unit square
     const s = new Shape2d([

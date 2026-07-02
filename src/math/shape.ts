@@ -13,6 +13,7 @@ import type { UVec } from "./vector.js";
 import { Matrix44 } from "./matrix44.js";
 import { BoundingBox2d } from "./bbox.js";
 import { convexHull2d } from "./construct2d.js";
+import { offsetVertices2d } from "./offset2d.js";
 
 /**
  * Construction tools for 2D shapes.
@@ -97,13 +98,9 @@ export class Shape2d {
    *   offset < 0 is 'right' of line segment
    * @param closed `true` to handle as closed shape
    */
-  // PORT: TODO — depends on ezdxf.math.offset2d.offset_vertices_2d, which is
-  // not ported yet (wave 4; pulls in line.py / ConstructionRay). Wire this up
-  // once offset2d.ts lands.
-  offset(_offset: number, _closed = false): Shape2d {
-    throw new Error(
-      "Shape2d.offset() not implemented: offset2d module not ported yet",
-    );
+  offset(offset: number, closed = false): Shape2d {
+    const ctor = this.constructor as new (vertices?: Iterable<UVec>) => Shape2d;
+    return new ctor(offsetVertices2d(this._vertices, offset, closed));
   }
 
   /** Returns convex hull as new shape. */
