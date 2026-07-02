@@ -32,7 +32,15 @@ import { DXFTagStorage, DXFEntity } from "../entities/dxfentity.js";
 import {
   DXFStructureError,
   DXFTypeError,
+  RASTER_UNITS,
+  REVERSE_RASTER_UNITS,
 } from "../lldxf/const.js";
+import type {
+  ImageDef,
+  ImageDefReactor,
+  RasterVariables,
+  WipeoutVariables,
+} from "../entities/image.js";
 import { isHandle } from "../lldxf/validator.js";
 import { EntitySpace, type EntityDB } from "../entitydb.js";
 import { EntityQuery } from "../query.js";
@@ -414,43 +422,110 @@ export class ObjectsSection {
 
   // end of public interface
 
-  // PORT: needs image/underlay entities, phase 5.
-  setRasterVariables(_frame = 0, _quality = 1, _units = "m"): void {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+  /**
+   * Set raster variables.
+   *
+   * @param frame 0 = do not show image frame; 1 = show image frame
+   * @param quality 0 = draft; 1 = high
+   * @param units units for inserting images (see {@link RASTER_UNITS})
+   */
+  setRasterVariables(frame = 0, quality = 1, units = "m"): void {
+    const units_ = RASTER_UNITS[units] ?? 0;
+    if (!this.rootdict.has("ACAD_IMAGE_VARS")) {
+      const rasterVars = this.addDxfObjectWithReactor("RASTERVARIABLES", {
+        owner: this.rootdict.dxf.handle as string,
+        frame,
+        quality,
+        units: units_,
+      }) as unknown as RasterVariables;
+      this.rootdict.setItem("ACAD_IMAGE_VARS", rasterVars as unknown as DXFObject);
+    } else {
+      const rasterVars = this.rootdict.at("ACAD_IMAGE_VARS") as unknown as RasterVariables;
+      rasterVars.dxf.frame = frame;
+      rasterVars.dxf.quality = quality;
+      rasterVars.dxf.units = units_;
+    }
   }
 
-  // PORT: needs image/underlay entities, phase 5.
   getRasterVariables(): [number, number, string] {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+    if (!this.rootdict.has("ACAD_IMAGE_VARS")) {
+      return [0, 1, "none"];
+    }
+    const rasterVars = this.rootdict.at("ACAD_IMAGE_VARS") as unknown as RasterVariables;
+    return [
+      rasterVars.dxf.frame as number,
+      rasterVars.dxf.quality as number,
+      REVERSE_RASTER_UNITS[rasterVars.dxf.units as number] ?? "none",
+    ];
   }
 
-  // PORT: needs image/underlay entities, phase 5.
-  setWipeoutVariables(_frame = 0): void {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+  /**
+   * Set wipeout variables.
+   *
+   * @param frame 0 = do not show image frame; 1 = show image frame
+   */
+  setWipeoutVariables(frame = 0): void {
+    if (!this.rootdict.has("ACAD_WIPEOUT_VARS")) {
+      const wipeoutVars = this.addDxfObjectWithReactor("WIPEOUTVARIABLES", {
+        owner: this.rootdict.dxf.handle as string,
+        frame: Math.trunc(frame),
+      }) as unknown as WipeoutVariables;
+      this.rootdict.setItem("ACAD_WIPEOUT_VARS", wipeoutVars as unknown as DXFObject);
+    } else {
+      const wipeoutVars = this.rootdict.at(
+        "ACAD_WIPEOUT_VARS",
+      ) as unknown as WipeoutVariables;
+      wipeoutVars.dxf.frame = Math.trunc(frame);
+    }
   }
 
-  // PORT: needs image/underlay entities, phase 5.
   getWipeoutFrameSetting(): number {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+    if (!this.rootdict.has("ACAD_WIPEOUT_VARS")) {
+      return 0;
+    }
+    const wipeoutVars = this.rootdict.at(
+      "ACAD_WIPEOUT_VARS",
+    ) as unknown as WipeoutVariables;
+    return wipeoutVars.dxf.frame as number;
   }
 
-  // PORT: needs image/underlay entities, phase 5.
+  /**
+   * Add an {@link ImageDef} entity to the drawing (OBJECTS section).
+   *
+   * @param filename image file name (absolute path works best for AutoCAD)
+   * @param sizeInPixel image size in pixel as (x, y) tuple
+   * @param name image name for internal use, undefined for using filename
+   */
   addImageDef(
-    _filename: string,
-    _sizeInPixel: readonly [number, number],
-    _name?: string,
-  ): DXFObject {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+    filename: string,
+    sizeInPixel: readonly [number, number],
+    name?: string,
+  ): ImageDef {
+    if (name === undefined) {
+      name = filename;
+    }
+    const imageDict = this.rootdict.getRequiredDict("ACAD_IMAGE_DICT");
+    const imageDef = this.addDxfObjectWithReactor("IMAGEDEF", {
+      owner: imageDict.dxf.handle as string,
+      filename,
+      image_size: sizeInPixel,
+    });
+    imageDict.setItem(name, imageDef);
+    return imageDef as unknown as ImageDef;
   }
 
-  // PORT: needs image/underlay entities, phase 5.
-  addImageDefReactor(_imageHandle: string): DXFObject {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+  /** Add required IMAGEDEF_REACTOR object for IMAGEDEF object. (internal API) */
+  addImageDefReactor(imageHandle: string): ImageDefReactor {
+    const imageDefReactor = this.newEntity("IMAGEDEF_REACTOR", {
+      owner: imageHandle,
+      image_handle: imageHandle,
+    });
+    return imageDefReactor as unknown as ImageDefReactor;
   }
 
-  // PORT: needs image/underlay entities, phase 5.
+  // PORT: needs underlay entities (UnderlayDefinition), phase 5.
   addUnderlayDef(_filename: string, _fmt = "pdf", _name?: string): DXFObject {
-    throw new Error("PORT: needs image/underlay entities, phase 5");
+    throw new Error("PORT: needs underlay entities, phase 5");
   }
 
   // PORT: needs image/underlay entities, phase 5.

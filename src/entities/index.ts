@@ -79,10 +79,84 @@ export { Shape } from "./shape.js";
 export { Solid, Trace, Face3d } from "./solid.js";
 export { Text, acdb_text } from "./text.js";
 export { LinkedEntities, entity_linker } from "./subentity.js";
-// PORT: pending phase 5 — insert, block, polyline (Polyline/Polyface/Polymesh),
-// lwpolyline is ported:
+// PORT: pending phase 5 — insert, block:
 export { LWPolyline, LWPolylinePoints } from "./lwpolyline.js";
-// PORT: pending phase 5 — attrib, ellipse, spline, mesh, hatch, mtext,
-// dimension, leader, image, underlay, viewport, mline, mleader, helix,
-// wipeout, xline/ray, region/body/3dsolid (acis), tolerance, light, ...
+export {
+  Polyline,
+  Polyface,
+  Polymesh,
+  DXFVertex,
+  FaceProxy,
+  PolyfaceBuilder,
+  MeshVertexCache,
+  vertexAttribs,
+  acdb_polyline,
+  acdb_vertex,
+} from "./polyline.js";
+export {
+  MText,
+  MTextColumns,
+  ColumnType,
+  acdb_mtext,
+  acdb_mtext_group_codes,
+  exportMtextContent,
+  loadColumnsFromEmbeddedObject,
+  loadColumnsFromXdata,
+} from "./mtext.js";
+export {
+  ImageBase,
+  Image,
+  Wipeout,
+  ImageDef,
+  ImageDefReactor,
+  RasterVariables,
+  WipeoutVariables,
+  acdb_image,
+  acdb_wipeout,
+  acdb_image_def,
+  acdb_image_def_reactor,
+  acdb_raster_variables,
+  acdb_wipeout_variables,
+} from "./image.js";
+export {
+  Ellipse,
+  acdb_ellipse,
+  MIN_RATIO,
+  MAX_RATIO,
+  isValidRatio,
+  clampAxisRatio,
+} from "./ellipse.js";
+export { Spline, acdb_spline } from "./spline.js";
+export { Insert, acdb_block_reference } from "./insert.js";
+export {
+  BaseAttrib,
+  AttDef,
+  Attrib,
+  copyAttribAsText,
+  EmbeddedMText,
+  EmbeddedMTextNS,
+  acdb_attrib,
+  acdb_attdef,
+  acdb_attdef_xrecord,
+} from "./attrib.js";
+export { DXFPolygon } from "./polygon.js";
+export { Hatch, acdb_hatch } from "./hatch.js";
+export { MPolygon, acdb_mpolygon } from "./mpolygon.js";
+export {
+  BoundaryPaths,
+  BoundaryPathType,
+  EdgeType,
+  PolylinePath,
+  EdgePath,
+  LineEdge,
+  ArcEdge,
+  EllipseEdge,
+  SplineEdge,
+} from "./boundaryPaths.js";
+export type { AbstractBoundaryPath, AbstractEdge } from "./boundaryPaths.js";
+export { Gradient, GradientType } from "./gradient.js";
+export { Pattern, PatternLine } from "./pattern.js";
+// PORT: pending phase 5 — mesh,
+// dimension, leader, underlay, viewport, mline, mleader, helix,
+// xline/ray, region/body/3dsolid (acis), tolerance, light, ...
 export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";

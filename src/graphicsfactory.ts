@@ -22,8 +22,18 @@
 // the document agent builds `Drawing` to satisfy it.
 // ============================================================================
 
-import { DXFVersionError, DXF2000 } from "./lldxf/const.js";
-import { Vec3 } from "./math/index.js";
+import {
+  DXFVersionError,
+  DXFValueError,
+  DXF2000,
+  DXF2018,
+  BYLAYER,
+  HATCH_TYPE_PREDEFINED,
+  POLYLINE_3D_POLYLINE,
+  POLYLINE_3D_POLYMESH,
+  POLYLINE_POLYFACE,
+} from "./lldxf/const.js";
+import { Vec3, globalBsplineInterpolation, fitPointsToCadCv } from "./math/index.js";
 import type { UVec } from "./math/index.js";
 import * as factory from "./entities/factory.js";
 import type { EntityDB } from "./entitydb.js";
@@ -34,14 +44,35 @@ import type {
   Circle,
   Arc,
   Text,
+  Insert,
+  AttDef,
   Solid,
   Trace,
   Face3d,
   Shape,
   LWPolyline,
+  Polyline,
+  Polyface,
+  Polymesh,
+  MText,
+  Image,
+  ImageDef,
+  Wipeout,
+  Ellipse,
+  Spline,
   BlockRecord,
   Dictionary,
+  Hatch,
+  MPolygon,
 } from "./entities/index.js";
+import {
+  makeStaticColumnsR2000,
+  makeStaticColumnsR2018,
+  makeDynamicAutoHeightColumnsR2000,
+  makeDynamicAutoHeightColumnsR2018,
+  makeDynamicManualHeightColumnsR2000,
+  makeDynamicManualHeightColumnsR2018,
+} from "./entities/mtext_columns.js";
 import type { ObjectsSection } from "./sections/objects.js";
 import type { HeaderSection } from "./sections/header.js";
 import type { TablesSection } from "./sections/tables.js";
@@ -154,16 +185,47 @@ export class CreatorInterface {
     return this.newEntity("CIRCLE", attribs) as unknown as Circle;
   }
 
-  // PORT: add_ellipse needs the ELLIPSE entity (phase 5).
+  /**
+   * Add an {@link Ellipse} entity, `ratio` is the ratio of minor axis to major
+   * axis, `startParam` and `endParam` define start and end point of the
+   * ellipse, a full ellipse goes from 0 to 2π. The ellipse goes from start to
+   * end param in counter-clockwise direction. (requires DXF R2000)
+   *
+   * @param center center of ellipse as 2D/3D point in WCS
+   * @param majorAxis major axis as vector (x, y, z)
+   * @param ratio ratio of minor axis to major axis in range +/-[1e-6, 1.0]
+   * @param startParam start of ellipse curve
+   * @param endParam end param of ellipse curve
+   * @param dxfattribs additional DXF attributes
+   */
   addEllipse(
-    _center: UVec,
-    _majorAxis: UVec = [1, 0, 0],
-    _ratio = 1,
-    _startParam = 0,
-    _endParam: number = Math.PI * 2,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs ELLIPSE, phase 5");
+    center: UVec,
+    majorAxis: UVec = [1, 0, 0],
+    ratio = 1,
+    startParam = 0,
+    endParam: number = Math.PI * 2,
+    dxfattribs?: Record<string, unknown>,
+  ): Ellipse {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("ELLIPSE requires DXF R2000");
+    }
+    ratio = Number(ratio);
+    if (Math.abs(ratio) > 1.0) {
+      // not valid for AutoCAD
+      throw new DXFValueError("invalid axis ratio > 1.0");
+    }
+    const majorAxisVec = new Vec3(majorAxis);
+    if (majorAxisVec.isNull) {
+      // not valid for AutoCAD
+      throw new DXFValueError("invalid major axis: (0, 0, 0)");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["center"] = new Vec3(center);
+    attribs["major_axis"] = majorAxisVec;
+    attribs["ratio"] = ratio;
+    attribs["start_param"] = Number(startParam);
+    attribs["end_param"] = Number(endParam);
+    return this.newEntity("ELLIPSE", attribs) as unknown as Ellipse;
   }
 
   /**
@@ -254,67 +316,182 @@ export class CreatorInterface {
     return this.newEntity("TEXT", attribs) as unknown as Text;
   }
 
-  // PORT: add_blockref needs the INSERT entity (phase 5).
+  /**
+   * Add an `Insert` (block reference) entity.
+   *
+   * @param name block name as string
+   * @param insert insert location as 2D/3D point in WCS
+   * @param dxfattribs additional DXF attributes
+   */
   addBlockref(
-    _name: string,
-    _insert: UVec,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs INSERT, phase 5");
+    name: string,
+    insert: UVec,
+    dxfattribs?: Record<string, unknown>,
+  ): Insert {
+    if (typeof name !== "string") {
+      throw new DXFValueError("Block name as string required.");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["name"] = name;
+    attribs["insert"] = new Vec3(insert);
+    return this.newEntity("INSERT", attribs) as unknown as Insert;
   }
 
-  // PORT: add_auto_blockref needs INSERT/ATTRIB entities (phase 5).
+  // PORT: add_auto_blockref wraps INSERT + ATTRIBs into an anonymous block. The
+  // dependencies (blocks.newAnonymousBlock, BlockLayout.addBlockref/attdefs,
+  // Insert.add_attrib) are all ported now, but the wrapper is not exercised by
+  // any ported test and would require expanding the structural `DrawingLike`
+  // surface; kept throwing until a test drives it.
   addAutoBlockref(
     _name: string,
     _insert: UVec,
     _values: Record<string, string>,
     _dxfattribs?: Record<string, unknown>,
   ): never {
-    throw new Error("PORT: needs INSERT/ATTRIB, phase 5");
+    throw new Error("PORT: add_auto_blockref pending (untested wrapper block).");
   }
 
-  // PORT: add_attdef needs the ATTDEF entity (phase 5).
+  /**
+   * Add an `AttDef` as stand alone DXF entity.
+   *
+   * @param tag tag name as string
+   * @param insert insert location as 2D/3D point in WCS
+   * @param text tag value as string
+   */
   addAttdef(
-    _tag: string,
-    _insert: UVec = [0, 0],
-    _text = "",
-    _opts?: {
+    tag: string,
+    insert: UVec = [0, 0],
+    text = "",
+    opts?: {
       height?: number;
       rotation?: number;
       dxfattribs?: Record<string, unknown>;
     },
-  ): never {
-    throw new Error("PORT: needs ATTDEF, phase 5");
+  ): AttDef {
+    const attribs = { ...(opts?.dxfattribs ?? {}) };
+    attribs["tag"] = String(tag);
+    attribs["insert"] = new Vec3(insert);
+    attribs["text"] = String(text);
+    if (opts?.height != null) {
+      attribs["height"] = Number(opts.height);
+    }
+    if (opts?.rotation != null) {
+      attribs["rotation"] = Number(opts.rotation);
+    }
+    return this.newEntity("ATTDEF", attribs) as unknown as AttDef;
   }
 
-  // PORT: add_polyline2d needs the POLYLINE entity (phase 5).
+  /**
+   * Add a 2D `Polyline` entity.
+   *
+   * @param points iterable of 2D points in WCS
+   * @param format user defined point format like `addLwpolyline`, default is
+   *   `null` (append the raw points)
+   * @param opts.close `true` for a closed polyline
+   * @param opts.dxfattribs additional DXF attributes
+   */
   addPolyline2d(
-    _points: Iterable<UVec>,
-    _format?: string,
-    _opts?: { close?: boolean; dxfattribs?: Record<string, unknown> },
-  ): never {
-    throw new Error("PORT: needs POLYLINE, phase 5");
+    points: Iterable<UVec>,
+    format: string | null = null,
+    opts: { close?: boolean; dxfattribs?: Record<string, unknown> } = {},
+  ): Polyline {
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    // PORT: upstream also honors the deprecated `closed` dxfattribs key with a
+    // DeprecationWarning; the flag is popped either way.
+    let close = opts.close ?? false;
+    if ("closed" in dxfattribs) {
+      close = dxfattribs["closed"] as boolean;
+      delete dxfattribs["closed"];
+    }
+    const polyline = this.newEntity("POLYLINE", dxfattribs) as unknown as Polyline;
+    polyline.close(close);
+    if (format !== null) {
+      polyline.appendFormattedVertices(
+        points as Iterable<readonly unknown[]>,
+        format,
+      );
+    } else {
+      polyline.appendVertices(points);
+    }
+    if (this.doc) {
+      polyline.addSubEntitiesToEntitydb(this.doc.entitydb);
+    }
+    return polyline;
   }
 
-  // PORT: add_polyline3d needs the POLYLINE entity (phase 5).
+  /**
+   * Add a 3D `Polyline` entity.
+   *
+   * @param points iterable of 3D points in WCS
+   * @param opts.close `true` for a closed polyline
+   * @param opts.dxfattribs additional DXF attributes
+   */
   addPolyline3d(
-    _points: Iterable<UVec>,
-    _opts?: { close?: boolean; dxfattribs?: Record<string, unknown> },
-  ): never {
-    throw new Error("PORT: needs POLYLINE, phase 5");
+    points: Iterable<UVec>,
+    opts: { close?: boolean; dxfattribs?: Record<string, unknown> } = {},
+  ): Polyline {
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["flags"] =
+      ((dxfattribs["flags"] as number) ?? 0) | POLYLINE_3D_POLYLINE;
+    return this.addPolyline2d(points, null, {
+      close: opts.close ?? false,
+      dxfattribs,
+    });
   }
 
-  // PORT: add_polymesh needs the POLYLINE entity (phase 5).
+  /**
+   * Add a `Polymesh` entity, a wrapper class for the POLYLINE entity. A polymesh
+   * is a grid of `mcount` x `ncount` vertices and every vertex has its own
+   * (x, y, z) coordinates.
+   *
+   * @param size 2-tuple (`mcount`, `ncount`)
+   * @param dxfattribs additional DXF attributes
+   */
   addPolymesh(
-    _size: readonly [number, number] = [3, 3],
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs POLYLINE, phase 5");
+    size: readonly [number, number] = [3, 3],
+    dxfattribs?: Record<string, unknown>,
+  ): Polymesh {
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["flags"] = ((attribs["flags"] as number) ?? 0) | POLYLINE_3D_POLYMESH;
+    const mSize = Math.max(size[0], 2);
+    const nSize = Math.max(size[1], 2);
+    attribs["m_count"] = mSize;
+    attribs["n_count"] = nSize;
+    const mClose = (attribs["m_close"] as boolean) ?? false;
+    const nClose = (attribs["n_close"] as boolean) ?? false;
+    delete attribs["m_close"];
+    delete attribs["n_close"];
+    const polymesh = this.newEntity("POLYLINE", attribs) as unknown as Polymesh;
+
+    const points: UVec[] = Array.from({ length: mSize * nSize }, () => [0, 0, 0]);
+    polymesh.appendVertices(points); // init mesh vertices
+    polymesh.close(mClose, nClose);
+    if (this.doc) {
+      polymesh.addSubEntitiesToEntitydb(this.doc.entitydb);
+    }
+
+    return polymesh;
   }
 
-  // PORT: add_polyface needs the POLYLINE entity (phase 5).
-  addPolyface(_dxfattribs?: Record<string, unknown>): never {
-    throw new Error("PORT: needs POLYLINE, phase 5");
+  /**
+   * Add a `Polyface` entity, a wrapper class for the POLYLINE entity.
+   *
+   * @param dxfattribs additional DXF attributes for the `Polyline` entity
+   */
+  addPolyface(dxfattribs?: Record<string, unknown>): Polyface {
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["flags"] = ((attribs["flags"] as number) ?? 0) | POLYLINE_POLYFACE;
+    const mClose = (attribs["m_close"] as boolean) ?? false;
+    const nClose = (attribs["n_close"] as boolean) ?? false;
+    delete attribs["m_close"];
+    delete attribs["n_close"];
+    const polyface = this.newEntity("POLYLINE", attribs) as unknown as Polyface;
+    polyface.close(mClose, nClose);
+    if (this.doc) {
+      polyface.addSubEntitiesToEntitydb(this.doc.entitydb);
+    }
+
+    return polyface;
   }
 
   protected _addQuadrilateral(
@@ -388,9 +565,114 @@ export class CreatorInterface {
     return lwpolyline;
   }
 
-  // PORT: add_mtext and the mtext-column helpers need the MTEXT entity (phase 5).
-  addMtext(_text: string, _dxfattribs?: Record<string, unknown>): never {
-    throw new Error("PORT: needs MTEXT, phase 5");
+  /**
+   * Add a multiline text entity with automatic text wrapping at boundaries as
+   * `MText` entity. (requires DXF R2000)
+   */
+  addMtext(text: string, dxfattribs?: Record<string, unknown>): MText {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("MTEXT requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    const mtext = this.newEntity("MTEXT", attribs) as unknown as MText;
+    mtext.text = String(text);
+    return mtext;
+  }
+
+  /**
+   * Add a multiline text entity with static columns as `MText` entity. The
+   * content is spread across the columns, the count of content strings
+   * determines the count of columns.
+   *
+   * This factory method adds automatically a column break `"\\N"` at the end of
+   * each column text to force a new column. (requires DXF R2000)
+   */
+  addMtextStaticColumns(
+    content: Iterable<string>,
+    width: number,
+    gutterWidth: number,
+    height: number,
+    dxfattribs?: Record<string, unknown>,
+  ): MText {
+    const dxfversion = this.dxfversion;
+    if (dxfversion < DXF2000) {
+      throw new DXFVersionError("MTEXT requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    const contentList = [...content];
+    let mtext: MText;
+    if (dxfversion < DXF2018) {
+      mtext = makeStaticColumnsR2000(contentList, width, gutterWidth, height, attribs);
+    } else {
+      mtext = makeStaticColumnsR2018(contentList, width, gutterWidth, height, attribs);
+    }
+    if (this.doc) {
+      this.doc.entitydb.add(mtext as unknown as DXFGraphic);
+    }
+    this.addEntity(mtext as unknown as DXFGraphic);
+    return mtext;
+  }
+
+  /**
+   * Add a multiline text entity with as many columns as needed for the given
+   * common fixed `height`. The content is spread across the columns
+   * automatically by the CAD application. (requires DXF R2000)
+   */
+  addMtextDynamicAutoHeightColumns(
+    content: string,
+    width: number,
+    gutterWidth: number,
+    height: number,
+    count: number,
+    dxfattribs?: Record<string, unknown>,
+  ): MText {
+    const dxfversion = this.dxfversion;
+    if (dxfversion < DXF2000) {
+      throw new DXFVersionError("MTEXT requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    let mtext: MText;
+    if (dxfversion < DXF2018) {
+      mtext = makeDynamicAutoHeightColumnsR2000(content, width, gutterWidth, height, count, attribs);
+    } else {
+      mtext = makeDynamicAutoHeightColumnsR2018(content, width, gutterWidth, height, count, attribs);
+    }
+    if (this.doc) {
+      this.doc.entitydb.add(mtext as unknown as DXFGraphic);
+    }
+    this.addEntity(mtext as unknown as DXFGraphic);
+    return mtext;
+  }
+
+  /**
+   * Add a multiline text entity with dynamic columns as `MText` entity. The
+   * content is spread across the columns automatically by the CAD application.
+   * The `heights` sequence determines the height of the columns, except for the
+   * last column, which always takes the remaining content. (requires DXF R2000)
+   */
+  addMtextDynamicManualHeightColumns(
+    content: string,
+    width: number,
+    gutterWidth: number,
+    heights: readonly number[],
+    dxfattribs?: Record<string, unknown>,
+  ): MText {
+    const dxfversion = this.dxfversion;
+    if (dxfversion < DXF2000) {
+      throw new DXFVersionError("MTEXT requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    let mtext: MText;
+    if (dxfversion < DXF2018) {
+      mtext = makeDynamicManualHeightColumnsR2000(content, width, gutterWidth, heights, attribs);
+    } else {
+      mtext = makeDynamicManualHeightColumnsR2018(content, width, gutterWidth, heights, attribs);
+    }
+    if (this.doc) {
+      this.doc.entitydb.add(mtext as unknown as DXFGraphic);
+    }
+    this.addEntity(mtext as unknown as DXFGraphic);
+    return mtext;
   }
 
   // PORT: add_ray needs the RAY entity (phase 5).
@@ -411,22 +693,233 @@ export class CreatorInterface {
     throw new Error("PORT: needs XLINE, phase 5");
   }
 
-  // PORT: add_spline and the spline helpers need the SPLINE entity (phase 5).
+  /**
+   * Add a B-spline ({@link Spline} entity) defined by the given `fitPoints` -
+   * the control points and knot values are created by the CAD application,
+   * therefore it is not predictable how the rendered spline will look like.
+   *
+   * If `fitPoints` is `null`/`undefined`, an "empty" spline will be created, all
+   * data has to be set by the user. The SPLINE entity requires DXF R2000.
+   *
+   * @param fitPoints iterable of fit points as (x, y[, z]) in WCS, creates an
+   *   empty {@link Spline} if `null`
+   * @param degree degree of B-spline, max. degree supported by AutoCAD is 11
+   * @param dxfattribs additional DXF attributes
+   */
   addSpline(
-    _fitPoints?: Iterable<UVec> | null,
-    _degree = 3,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: needs SPLINE, phase 5");
+    fitPoints?: Iterable<UVec> | null,
+    degree = 3,
+    dxfattribs?: Record<string, unknown>,
+  ): Spline {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("SPLINE requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["degree"] = Math.trunc(degree);
+    const spline = this.newEntity("SPLINE", attribs) as unknown as Spline;
+    if (fitPoints != null) {
+      spline.fitPoints = [...Vec3.generate(fitPoints)];
+    }
+    return spline;
   }
 
-  // PORT: add_hatch needs the HATCH entity (phase 5).
-  addHatch(_color = 7, _dxfattribs?: Record<string, unknown>): never {
-    throw new Error("PORT: needs HATCH, phase 5");
+  /**
+   * Add a {@link Spline} entity passing through the given `fitPoints`, the
+   * control points are calculated by a global curve interpolation without
+   * start- and end tangent constraints. The new SPLINE is defined by control
+   * points and not by the fit points.
+   *
+   * @param fitPoints iterable of fit points as (x, y[, z]) in WCS
+   * @param degree degree of B-spline, max. degree supported by AutoCAD is 11
+   * @param method calculation method for parameter vector t
+   * @param dxfattribs additional DXF attributes
+   */
+  addSplineControlFrame(
+    fitPoints: Iterable<UVec>,
+    degree = 3,
+    method = "chord",
+    dxfattribs?: Record<string, unknown>,
+  ): Spline {
+    const bspline = globalBsplineInterpolation(fitPoints, degree, undefined, method);
+    return this.addOpenSpline(
+      bspline.controlPoints,
+      bspline.degree,
+      bspline.knots(),
+      dxfattribs,
+    );
+  }
+
+  /**
+   * Add a {@link Spline} entity passing through the given fit points. This
+   * method creates the same control points as CAD applications.
+   *
+   * @param fitPoints iterable of fit points as (x, y[, z]) in WCS
+   * @param tangents start- and end tangent, default is autodetect
+   * @param dxfattribs additional DXF attributes
+   */
+  addCadSplineControlFrame(
+    fitPoints: Iterable<UVec>,
+    tangents?: Iterable<UVec>,
+    dxfattribs?: Record<string, unknown>,
+  ): Spline {
+    const s = fitPointsToCadCv(fitPoints, tangents);
+    const spline = this.addSpline(undefined, 3, dxfattribs);
+    spline.applyConstructionTool(s);
+    return spline;
+  }
+
+  /**
+   * Add an open uniform {@link Spline} defined by `controlPoints`.
+   * (requires DXF R2000). Open uniform B-splines start and end at your first and
+   * last control point.
+   *
+   * @param controlPoints iterable of 3D points in WCS
+   * @param degree degree of B-spline, max. degree supported by AutoCAD is 11
+   * @param knots knot values as iterable of floats
+   * @param dxfattribs additional DXF attributes
+   */
+  addOpenSpline(
+    controlPoints: Iterable<UVec>,
+    degree = 3,
+    knots?: Iterable<number>,
+    dxfattribs?: Record<string, unknown>,
+  ): Spline {
+    const spline = this.addSpline(undefined, 3, dxfattribs);
+    spline.setOpenUniform([...controlPoints], degree);
+    if (knots != null) {
+      spline.knots = knots;
+    }
+    return spline;
+  }
+
+  /**
+   * Add an open rational uniform {@link Spline} defined by `controlPoints`.
+   * (requires DXF R2000). `weights` defines the influence of the associated
+   * control point to the shape of the B-spline, one weight value per control
+   * point. Open rational uniform B-splines start and end at the first and last
+   * control point.
+   *
+   * @param controlPoints iterable of 3D points in WCS
+   * @param weights weight values as iterable of floats
+   * @param degree degree of B-spline, max. degree supported by AutoCAD is 11
+   * @param knots knot values as iterable of floats
+   * @param dxfattribs additional DXF attributes
+   */
+  addRationalSpline(
+    controlPoints: Iterable<UVec>,
+    weights: readonly number[],
+    degree = 3,
+    knots?: Iterable<number>,
+    dxfattribs?: Record<string, unknown>,
+  ): Spline {
+    const spline = this.addSpline(undefined, 3, dxfattribs);
+    spline.setOpenRational([...controlPoints], weights, degree);
+    if (knots != null) {
+      spline.knots = knots;
+    }
+    return spline;
+  }
+
+  /** Add a {@link Hatch} entity. (requires DXF R2000) */
+  addHatch(color = 7, dxfattribs?: Record<string, unknown>): Hatch {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("HATCH requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    attribs["solid_fill"] = 1;
+    attribs["color"] = Math.trunc(color);
+    attribs["pattern_name"] = "SOLID";
+    return this.newEntity("HATCH", attribs) as unknown as Hatch;
+  }
+
+  /**
+   * Add an {@link MPolygon} entity. (requires DXF R2000)
+   *
+   * The MPOLYGON entity is not a core DXF entity and is not supported by every
+   * CAD application or DXF library. DXF R2004+ is required to use a fill color
+   * different from BYLAYER; for R2000 the fill color is always BYLAYER, set any
+   * ACI value to create a filled MPOLYGON entity.
+   */
+  addMpolygon(
+    color: number = BYLAYER,
+    fillColor: number | null = null,
+    dxfattribs?: Record<string, unknown>,
+  ): MPolygon {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("MPOLYGON requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    if (fillColor === null) {
+      attribs["solid_fill"] = 0;
+    } else {
+      attribs["solid_fill"] = 1;
+      attribs["fill_color"] = fillColor;
+    }
+    attribs["pattern_name"] = "SOLID";
+    attribs["pattern_type"] = HATCH_TYPE_PREDEFINED;
+    attribs["color"] = Math.trunc(color);
+    return this.newEntity("MPOLYGON", attribs) as unknown as MPolygon;
   }
 
   // PORT: add_mesh needs the MESH entity (phase 5).
   addMesh(_dxfattribs?: Record<string, unknown>): never {
     throw new Error("PORT: needs MESH, phase 5");
+  }
+
+  /**
+   * Add an {@link Image} entity, requires an {@link ImageDef} entity.
+   * (requires DXF R2000)
+   *
+   * @param imageDef required image definition
+   * @param insert insertion point as 3D point in WCS
+   * @param sizeInUnits size as (x, y) tuple in drawing units
+   * @param rotation rotation angle around the extrusion axis (z-axis), in degrees
+   * @param dxfattribs additional DXF attributes
+   */
+  addImage(
+    imageDef: ImageDef,
+    insert: UVec,
+    sizeInUnits: readonly [number, number],
+    rotation = 0.0,
+    dxfattribs?: Record<string, unknown>,
+  ): Image {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("IMAGE requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    const imageSize = imageDef.dxf.get("image_size") as Vec3;
+    const xPixels = imageSize.x;
+    const yPixels = imageSize.y;
+    const [xUnits, yUnits] = sizeInUnits;
+    const xUnitsPerPixel = xUnits / xPixels;
+    const yUnitsPerPixel = yUnits / yPixels;
+    const xAngleRad = (rotation * Math.PI) / 180;
+    const yAngleRad = xAngleRad + Math.PI / 2.0;
+
+    attribs["insert"] = new Vec3(insert);
+    attribs["u_pixel"] = Vec3.fromAngle(xAngleRad, xUnitsPerPixel);
+    attribs["v_pixel"] = Vec3.fromAngle(yAngleRad, yUnitsPerPixel);
+    attribs["image_def"] = imageDef; // is not a real DXF attrib
+    return this.newEntity("IMAGE", attribs) as unknown as Image;
+  }
+
+  /**
+   * Add a {@link Wipeout} entity, the masking area is defined by WCS `vertices`.
+   *
+   * This method creates only a 2D entity in the xy-plane of the layout, the
+   * z-axis of the input vertices is ignored.
+   */
+  addWipeout(vertices: Iterable<UVec>, dxfattribs?: Record<string, unknown>): Wipeout {
+    const attribs = { ...(dxfattribs ?? {}) };
+    const wipeout = this.newEntity("WIPEOUT", attribs) as unknown as Wipeout;
+    wipeout.setMaskingArea(vertices);
+    const doc = this.doc as DrawingLike | null;
+    // PORT: upstream calls `doc.set_wipeout_variables(frame=0)`, which delegates
+    // to `objects.set_wipeout_variables`; called directly here (behaviorally
+    // identical) because `DrawingLike` exposes `objects`, not the Drawing method.
+    if (doc && !doc.rootdict.has("ACAD_WIPEOUT_VARS")) {
+      doc.objects.setWipeoutVariables(0);
+    }
+    return wipeout;
   }
 }

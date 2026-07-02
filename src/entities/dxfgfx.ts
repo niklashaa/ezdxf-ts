@@ -733,7 +733,11 @@ export class DXFGraphic extends DXFEntity {
     // at least VERTEX should have the same layer as the POLYGON entity.
     // Don't know if that is also important for the ATTRIB & INSERT entity.
     if (!("layer" in dxfattribs)) {
-      dxfattribs["layer"] = this.dxf.get("layer");
+      // PORT: upstream uses `self.dxf.layer` (attribute access → DXF default
+      // "0" when unset), NOT `.get("layer")` (which returns None/null). For a
+      // virtual creator entity `.get("layer")` is null and would fail layer
+      // validation on the sub-entity.
+      dxfattribs["layer"] = this.dxf.layer;
     }
     let entity: DXFEntity;
     if (this.doc) {

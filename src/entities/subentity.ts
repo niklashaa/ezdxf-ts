@@ -131,7 +131,10 @@ class LinkedEntities extends DXFGraphic {
 
   /** Create and bind new SEQEND. (internal API) */
   newSeqend(): void {
-    const attribs = { layer: this.dxf.get("layer") };
+    // PORT: upstream `self.dxf.layer` is attribute access, which yields the DXF
+    // default ("0") for an unset layer; `dxf.get("layer")` would return `null`
+    // for a bare virtual POLYLINE/INSERT and fail SEQEND layer validation.
+    const attribs = { layer: this.dxf.layer };
     let seqend: DXFEntity;
     if (this.doc) {
       seqend = factory.createDbEntry("SEQEND", attribs, this.doc);
@@ -247,12 +250,16 @@ function entity_linker(): (entity: DXFEntity) => boolean {
       // PORT: interim — INSERT loads as DXFTagStorage until phase 5; its
       // namespace has no attribs_follow definition, so read raw code 66
       // from the stored tags instead (same flag upstream reads via DXFAttr).
-      const attribsFollow =
+      // Only evaluate attribs_follow for INSERT — this mirrors Python's
+      // short-circuit `dxftype == "INSERT" and not entity.dxf.get(...)`; a real
+      // POLYLINE (now a ported entity) has no `attribs_follow` attribute, so
+      // eagerly reading it would raise DXFAttributeError.
+      const attribsFollow = (): number =>
         entity instanceof DXFTagStorage
           ? Number(entity.getFirstTagValue(66, 0) ?? 0)
           : (entity.dxf.get("attribs_follow", 0) as number);
       // Only INSERT and POLYLINE have a linked entities structure:
-      if (dxftype === "INSERT" && !attribsFollow) {
+      if (dxftype === "INSERT" && !attribsFollow()) {
         // INSERT must not have following ATTRIBS:
         //
         //   INSERT with no ATTRIBS, attribs_follow == 0

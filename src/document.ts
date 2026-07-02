@@ -91,7 +91,7 @@ import { guid } from "./tools/utils.js";
 import { tocodepage, toencoding } from "./tools/codepage.js";
 import { juliandate } from "./tools/juliandate.js";
 import { safeString } from "./tools/text.js";
-import type { DXFEntity, Dictionary, VPort, Block } from "./entities/index.js";
+import type { DXFEntity, Dictionary, VPort, Block, ImageDef } from "./entities/index.js";
 import type { DrawingLike } from "./graphicsfactory.js";
 import type { Tags } from "./lldxf/tags.js";
 import type { DXFTag } from "./lldxf/types.js";
@@ -922,23 +922,29 @@ export class Drawing {
     throw new Error("PORT: needs render.arrows, phase 5");
   }
 
-  /** PORT: needs the IMAGEDEF entity (phase 5). */
+  /** Add an image definition ({@link ImageDef}) to the OBJECTS section. */
   addImageDef(
-    _filename: string,
-    _sizeInPixel: readonly [number, number],
-    _name?: string,
-  ): never {
-    throw new Error("PORT: needs image entities, phase 5");
+    filename: string,
+    sizeInPixel: readonly [number, number],
+    name?: string,
+  ): ImageDef {
+    if (!this.rootdict.has("ACAD_IMAGE_VARS")) {
+      this.objects.setRasterVariables(0, 1, "m");
+    }
+    if (name === undefined) {
+      name = filename;
+    }
+    return this.objects.addImageDef(filename, sizeInPixel, name);
   }
 
-  /** PORT: needs image/underlay entities (phase 5). */
-  setRasterVariables(_frame = 0, _quality = 1, _units = "m"): never {
-    throw new Error("PORT: needs image entities, phase 5");
+  /** Set raster variables (see {@link ObjectsSection.setRasterVariables}). */
+  setRasterVariables(frame = 0, quality = 1, units = "m"): void {
+    this.objects.setRasterVariables(frame, quality, units);
   }
 
-  /** PORT: needs image/underlay entities (phase 5). */
-  setWipeoutVariables(_frame = 0): never {
-    throw new Error("PORT: needs image entities, phase 5");
+  /** Set wipeout variables (see {@link ObjectsSection.setWipeoutVariables}). */
+  setWipeoutVariables(frame = 0): void {
+    this.objects.setWipeoutVariables(frame);
   }
 
   /** PORT: needs underlay entities (phase 5). */
