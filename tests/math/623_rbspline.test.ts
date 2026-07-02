@@ -5,11 +5,14 @@ import { describe, it, expect } from "vitest";
 import { isClose } from "../../src/python.js";
 import {
   rationalBsplineFromArc,
+  rationalBsplineFromEllipse,
   nurbsArcParameters,
   requiredKnotValues,
   BSpline,
   openUniformBspline,
 } from "../../src/math/bspline.js";
+import { ConstructionArc } from "../../src/math/arc.js";
+import { ConstructionEllipse } from "../../src/math/ellipse.js";
 
 const DEFPOINTS: [number, number, number][] = [
   [0.0, 0.0, 0.0],
@@ -45,10 +48,99 @@ describe("rational bspline", () => {
     }
   });
 
-  it.skip("rational spline from circular arc has expected parameters — needs ConstructionArc, wave 5", () => {});
-  it.skip("rational spline from circular arc has same end points — needs ConstructionArc, wave 5", () => {});
-  it.skip("rational spline from elliptic arc has expected parameters — needs ConstructionEllipse, wave 5", () => {});
-  it.skip("rational spline from elliptic arc has same end points — needs ConstructionEllipse, wave 5", () => {});
+  it("rational spline from circular arc has expected parameters", () => {
+    const arc = new ConstructionArc([0, 0], 1, 0, 90);
+    const spline = rationalBsplineFromArc(undefined, 1, 0, arc.endAngle);
+    expect(spline.degree).toBe(2);
+
+    const cpoints = spline.controlPoints;
+    expect(cpoints.length).toBe(3);
+    expect(cpoints[0]!.isclose([1, 0, 0])).toBe(true);
+    expect(cpoints[1]!.isclose([1, 1, 0])).toBe(true);
+    expect(cpoints[2]!.isclose([0, 1, 0])).toBe(true);
+
+    const weights = spline.weights();
+    expect(weights.length).toBe(3);
+    expect(weights[0]).toBe(1.0);
+    expect(weights[1]).toBe(Math.cos(Math.PI / 4));
+    expect(weights[2]).toBe(1.0);
+
+    // as BSpline constructor()
+    // PORT: `ConstructionArc.center` is a `Vec2` in the TS port while `ArcLike`
+    // types it as `Vec3`; `fromArc` only reads center/radius/angles and accepts
+    // the `Vec2` at runtime, so cast past the structural mismatch.
+    const s2 = BSpline.fromArc(
+      arc as unknown as Parameters<typeof BSpline.fromArc>[0],
+    );
+    const s2points = s2.controlPoints;
+    expect(cpoints.length).toBe(s2points.length);
+    for (let i = 0; i < cpoints.length; i++) {
+      expect(cpoints[i]!.isclose(s2points[i]!)).toBe(true);
+    }
+  });
+
+  it("rational spline from circular arc has same end points", () => {
+    const arc = new ConstructionArc([0, 0], 1, 30, 330);
+    const spline = rationalBsplineFromArc(
+      undefined,
+      1,
+      arc.startAngle,
+      arc.endAngle,
+    );
+    const cpoints = spline.controlPoints;
+    expect(arc.startPoint.isclose(cpoints[0]!)).toBe(true);
+    expect(arc.endPoint.isclose(cpoints[cpoints.length - 1]!)).toBe(true);
+  });
+
+  it("rational spline from elliptic arc has expected parameters", () => {
+    const ellipse = new ConstructionEllipse(
+      [1, 1],
+      [2, 0],
+      undefined,
+      0.5,
+      0,
+      Math.PI / 2,
+    );
+    const spline = rationalBsplineFromEllipse(ellipse);
+    expect(spline.degree).toBe(2);
+
+    const cpoints = spline.controlPoints;
+    expect(cpoints.length).toBe(3);
+    expect(cpoints[0]!.isclose([3, 1, 0])).toBe(true);
+    expect(cpoints[1]!.isclose([3, 2, 0])).toBe(true);
+    expect(cpoints[2]!.isclose([1, 2, 0])).toBe(true);
+
+    const weights = spline.weights();
+    expect(weights.length).toBe(3);
+    expect(weights[0]).toBe(1.0);
+    expect(weights[1]).toBe(Math.cos(Math.PI / 4));
+    expect(weights[2]).toBe(1.0);
+
+    // as BSpline constructor()
+    const s2 = BSpline.fromEllipse(ellipse);
+    const s2points = s2.controlPoints;
+    expect(cpoints.length).toBe(s2points.length);
+    for (let i = 0; i < cpoints.length; i++) {
+      expect(cpoints[i]!.isclose(s2points[i]!)).toBe(true);
+    }
+  });
+
+  it("rational spline from elliptic arc has same end points", () => {
+    const ellipse = new ConstructionEllipse(
+      [1, 1],
+      [2, 0],
+      undefined,
+      0.5,
+      (30 * Math.PI) / 180,
+      (330 * Math.PI) / 180,
+    );
+    const startPoint = ellipse.startPoint;
+    const endPoint = ellipse.endPoint;
+    const spline = rationalBsplineFromEllipse(ellipse);
+    const cpoints = spline.controlPoints;
+    expect(startPoint.isclose(cpoints[0]!)).toBe(true);
+    expect(endPoint.isclose(cpoints[cpoints.length - 1]!)).toBe(true);
+  });
 
   it("nurbs arc parameter quarter arc 1 segment", () => {
     const [controlPoints, weights, knots] = nurbsArcParameters(

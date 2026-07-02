@@ -5,7 +5,8 @@ import { describe, it, expect } from "vitest";
 import { new as newDoc } from "../../src/filemanagement.js";
 import { Vec3, Matrix44 } from "../../src/math/index.js";
 import { Dimension, linear_measurement } from "../../src/entities/dimension.js";
-import { DXF12, DXF2000 } from "../../src/lldxf/const.js";
+import { DXF12, DXF2000, DXFValueError } from "../../src/lldxf/const.js";
+import { format_text, apply_dimpost } from "../../src/render/dimBase.js";
 import { ENTITY_CLASSES } from "../../src/entities/factory.js";
 import { TagCollector, basicTagsFromText } from "../../src/lldxf/tagwriter.js";
 import { expectApprox } from "../helpers.js";
@@ -195,18 +196,43 @@ it("test missing block geometry name", () => {
   expect(dim.get_geometry_block()).toBeNull();
 });
 
-// PORT: `ezdxf.render.dim_base.format_text` — the dim_* render machinery is not
-// ported yet (W-F2).
-it.skip("test format text — needs render dim machinery, W-F2", () => {});
+it("test format text", () => {
+  expect(format_text(0, 0, 1, 0)).toBe("0.0");
+  expect(format_text(0, 0, 1, 4)).toBe("0");
+  expect(format_text(0, 0, 1, 8)).toBe("0");
+  expect(format_text(100, 0.0, 0, 8)).toBe("100");
+  expect(format_text(100, null, 0, 8)).toBe("100");
+  expect(format_text(100, 0, 2, 8)).toBe("100");
+  expect(format_text(100, null, 2, 8)).toBe("100");
+  expect(format_text(1.23, 0.5, 1, 0)).toBe("1.0");
+  expect(format_text(1.23, 0.5, 1, 8)).toBe("1");
+  expect(format_text(1.23, 0.5, 1, 12)).toBe("1");
+  expect(format_text(10.51, 0.5, 2, 0)).toBe("10.50");
+  expect(format_text(10.51, 0.5, 2, 8)).toBe("10.5");
+  // PORT: upstream line reads `dimzin=0 == "0.50"` — a typo that binds the
+  // comparison inside the call, so dimzin=(0 == "0.50")=false=0 and the assert
+  // only checks the result is truthy. Replicated faithfully.
+  expect(format_text(0.51, 0.5, 2, 0)).toBeTruthy();
+  expect(format_text(0.51, 0.5, 2, 4)).toBe(".50");
+  expect(format_text(-0.51, 0.5, 2, 4)).toBe("-.50");
+  expect(format_text(-0.11, 0.1, 2, 4)).toBe("-.10");
+  expect(format_text(-0.51, null, 2, 0, ",")).toBe("-0,51");
+});
 
-// PORT: `ezdxf.render.dim_base.apply_dimpost` — needs render dim machinery, W-F2.
-it.skip("test apply dimpost — needs render dim machinery, W-F2", () => {});
+it("test apply dimpost", () => {
+  expect(apply_dimpost("0°", "<>")).toBe("0°");
+  expect(apply_dimpost("30°", "x <>")).toBe("x 30°");
+  expect(apply_dimpost("30°", "<> x")).toBe("30° x");
+  expect(apply_dimpost("30°", "x <> x")).toBe("x 30° x");
+  expect(apply_dimpost("-0,51", "! <> m")).toBe("! -0,51 m");
+  expect(apply_dimpost("-0,51", "><>")).toBe(">-0,51");
+  expect(apply_dimpost("-0,51", "<><>")).toBe("-0,51<>"); // ignore stupid
+});
 
-// PORT: `ezdxf.render.dim_base.apply_dimpost` — needs render dim machinery, W-F2.
-it.skip(
-  "test apply dimpost raises exception for invalid text format — needs render dim machinery, W-F2",
-  () => {},
-);
+it("test apply dimpost raises exception for invalid text format", () => {
+  expect(() => apply_dimpost("x", "")).toThrow(DXFValueError);
+  expect(() => apply_dimpost("x", "<")).toThrow(DXFValueError);
+});
 
 it("test linear measurement without ocs", () => {
   let measurement = linear_measurement(new Vec3(0, 0, 0), new Vec3(1, 0, 0));

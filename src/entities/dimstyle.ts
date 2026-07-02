@@ -50,6 +50,7 @@ import {
   DXFTableEntryError,
 } from "../lldxf/const.js";
 import { isValidTableName, isInIntegerRange } from "../lldxf/validator.js";
+import { ARROWS } from "../render/arrows.js";
 import { base_class, SubclassProcessor, DXFEntity } from "./dxfentity.js";
 import { acdb_symbol_table_record } from "./layer.js";
 import * as factory from "./factory.js";
@@ -64,22 +65,6 @@ const logger = {
   info(_msg: string): void {},
 };
 
-// PORT: `ezdxf.render.arrows.ARROWS` (phase 5). Only `closed_filled` (== "") is
-// read on phase-4-reachable paths; the block-creating helpers throw until the
-// render package lands.
-const ARROWS = {
-  closed_filled: "",
-  isAcadArrow(_item: string): boolean {
-    throw new Error("PORT: needs render.arrows (phase 5)");
-  },
-  createBlock(_blocks: unknown, _name: string): string {
-    throw new Error("PORT: needs render.arrows (phase 5)");
-  },
-  arrowName(_blockName: string): string {
-    throw new Error("PORT: needs render.arrows (phase 5)");
-  },
-};
-
 // PORT: structural view of the (later-phase) Drawing document and the resources
 // the doc-coupled DimStyle methods touch. Replace with the real Drawing type
 // once tables/entitydb/blocks/xref land.
@@ -87,9 +72,9 @@ interface DimStyleTableLike {
   get(name: string): { dxf: { handle: string; name: string } };
 }
 interface DimStyleBlocksLike {
-  get(name: string): { block_record_handle: string } | null;
-  // PORT: `name in blocks` membership test.
-  contains(name: string): boolean;
+  get(name: string): { blockRecordHandle: string | null } | null;
+  // PORT: `name in blocks` membership test (BlocksSection.__contains__).
+  has(name: string): boolean;
 }
 interface DimStyleEntityDBLike {
   // PORT: `db[handle]` — raises (native Error / Python KeyError) if missing.
@@ -574,14 +559,17 @@ export class DimStyle extends DXFEntity {
     let blockName: string;
     if (ARROWS.isAcadArrow(arrowName)) {
       // create block, because the block record handle is needed here
-      blockName = ARROWS.createBlock(blocks, arrowName);
+      blockName = ARROWS.createBlock(
+        blocks as unknown as Parameters<typeof ARROWS.createBlock>[0],
+        arrowName,
+      );
     } else {
       blockName = arrowName;
     }
 
     const blk = blocks.get(blockName);
     if (blk != null) {
-      this.setDxfAttrib(attr, blk.block_record_handle);
+      this.setDxfAttrib(attr, blk.blockRecordHandle);
     } else {
       throw new DXFValueError(`Block "${arrowName}" does not exist.`);
     }
@@ -668,10 +656,13 @@ export class DimStyle extends DXFEntity {
       for (const b of [blk, blk1, blk2, ldrblk]) {
         if (ARROWS.isAcadArrow(b)) {
           // not real blocks
-          ARROWS.createBlock(blocks, b);
+          ARROWS.createBlock(
+            blocks as unknown as Parameters<typeof ARROWS.createBlock>[0],
+            b,
+          );
           continue;
         }
-        if (b && !blocks.contains(b)) {
+        if (b && !blocks.has(b)) {
           throw new DXFValueError(`BLOCK "${blk}" does not exist.`);
         }
       }

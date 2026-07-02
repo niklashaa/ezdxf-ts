@@ -9,19 +9,79 @@ completes, sweep this file and port what it unblocked.
 | upstream (tests/) | blocked by | unblocks in |
 |---|---|---|
 | test_00.../test_055_recover_loader.py | ezdxf.recover | phase 6 |
+| test_02.../test_216_dimlines_R12.py | ezdxf.tools.standards (`setup="all"`) | phase 5 (standards) |
+| test_02.../test_217_dimlines_R2000.py | ezdxf.tools.standards (`setup="all"`) | phase 5 (standards) |
+| test_07.../test_715_issue_747_explode_3d_dim.py | ezdxf.tools.standards (`setup=True`) | phase 5 (standards) |
 
-## Skipped blocks inside ported test files (grep `it.skip`/`describe.skip`)
+`test_08_addons/test_801_r12spline.py` is now ported → `tests/render/801_r12spline.test.ts`
+(module `src/render/r12spline.ts`).
 
-- tests/lldxf/052_tag_writer.test.ts — 5 skips: blocks needing Drawing/entities (phase 3/4)
-- tests/lldxf/056_special_string_decoding.test.ts — parts needing ezdxf.new (phase 4)
-- tests/math/602/603/632 — CPython-only semantics (hash/pickle/deepcopy), permanent
-- tests/lldxf/040_tags.test.ts — "write" (TagWriter circular, re-check now that
-  tagwriter.ts exists), "deepcopy" (permanent)
+## The `ezdxf.tools.standards` (setup) gap — phase 5, not yet ported
+
+`src/filemanagement.ts` still throws for `setup=True`/`setup="all"` because
+`ezdxf/tools/standards.py` (~4000 lines: standard linetypes, text styles, the
+`EZDXF` / `EZ_RADIUS` / `EZ_CURVED` DIMSTYLEs and their arrow blocks) is not
+ported. This is the single blocker for the three dimline test files above and
+for these skipped blocks inside already-ported files:
+- tests/render/704_render_linear_dimension.test.ts — 3 tolerance/limits cases
+- tests/render/704a_render_measurement_text.test.ts — 4 cases
+- tests/render/704c_render_ordinate_dimension.test.ts — setup case
+- tests/render/701_arrows.test.ts, 712_render_curved_dimension.test.ts — setup cases
+- tests/entities/138_setup_visual_styles.test.ts — setup case
+
+The `add_*_dim` graphics-factory family (`src/graphicsfactory.ts`) IS implemented
+and unit-verified against a no-setup document (dimstyle falls back to
+"Standard"); only the setup-provided DIMSTYLE oracles are gated.
+
+## Skipped blocks inside ported test files — grouped by blocker (current)
+
+~208 skipped `it`s remain. By blocker:
+
+### Phase 6 (root modules / addons not yet ported)
+- ProxyGraphic decoder+export (~8): 240_arc_dimension (load + export R2010/R2013),
+  252_acad_proxy_entity, virtual-entities-via-proxygraphic cases.
+- Auditor (~5): 215_dimension audit cases, 408_objects_section `_Sanitizer` cases.
+- ACIS `add_body`/Body/Surface (~4): 252, add_acis-entity cases.
+- `ezdxf.protocols` SupportsVirtualEntities protocol (1).
+- Real TTF/SHX font metrics (2): 514_text `text to primitive` (MonospaceFont shim
+  gives coarse widths), TestIsTextVerticalStacked.
+- Addons: SierpinskyPyramid vertex-merger (3), matplotlib/qpainter path tools.
+
+### Permanent (CPython-only semantics, never portable)
+- pickle (7), deepcopy (5), tuple-immutability TypeError (5), `__hash__`,
+  `__getattr__` AttributeError (2), Python slicing (4). Spread across
+  602/603/605_matrix44, 116_dictionary, 040_tags, 208_attrib, etc.
+
+### Phase-5 math not yet ported (curvetools / bezier helpers)
+- tests/math/630b_bezier4p_functions.test.ts (~35) + 629/632 — need
+  `cubic_bezier_bbox`, `quadratic_bezier_bbox`, `bezier_to_bspline`,
+  `split_bezier`, `quadratic_bezier_from_3p`, `intersection_ray_cubic_bezier_2d`,
+  `cubic_bezier_interpolation`, `have_bezier_curves_g1_continuity` — none of
+  which exist in src/math yet. Whole cluster is one math port.
+
+### Phase-5 entity/fixture stragglers (deps exist — ready to port, not done here)
+- tests/query/307_groupby.test.ts (4) — need a POLYLINE fixture (add_polyline2d).
+- 301 delete polyline3d, 312 sub-entity copy/move (2) — POLYLINE.
+- 402_classes `add_image` counter increment — IMAGE fixture.
+- 651 unit-circle path, 220 lwpolyline to-path — path converter cases.
+- table-load skips (404a/410) — `loadDxfEntities` table path.
+These are outside the dimension cluster; left for a focused entity/path sweep.
+
+### Historical (pre-existing notes, verify at site)
+- tests/lldxf/052_tag_writer.test.ts, 056_special_string_decoding.test.ts.
+- tests/math/602/603/632 — CPython-only semantics, permanent.
+- tests/lldxf/040_tags.test.ts — "write"/"deepcopy".
 
 ## Stubs to wire up
 
 - src/math/shape.ts: empty-shape boundingBox returns empty box instead of
   raising EmptyShapeError (class unported).
+- ~~src/entities/dimstyle.ts: local `ARROWS` stub threw for
+  isAcadArrow/createBlock/arrowName; `blocks.contains`/`block_record_handle`
+  named speculatively.~~ RESOLVED (phase-5 exit): wired to the real
+  `render/arrows.ts` `ARROWS`, and corrected to `blocks.has(name)` /
+  `blk.blockRecordHandle`. Un-skips the setArrows/setHandles half of
+  tests/entities/124_dimstyle.test.ts.
 - ~~src/lldxf/loader.ts: entity-loading half throws — needs entities/factory.~~
   RESOLVED (phase 4 W7): `loadDxfEntities` / `loadAndBindDxfContent` now wire
   `factory.load` / `factory.bind`; exercised by the full load path (test 420/422).

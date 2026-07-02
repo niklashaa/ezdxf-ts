@@ -3,6 +3,7 @@
 // DIRECTLY (never through this barrel) to avoid ESM circular-init issues;
 // consumers outside src/render import from here.
 export { ARROWS } from "./arrows.js";
+export { R12Spline } from "./r12spline.js";
 export {
   Bezier,
   EulerSpiral,

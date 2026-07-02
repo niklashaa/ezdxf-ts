@@ -32,9 +32,26 @@ import {
   POLYLINE_3D_POLYLINE,
   POLYLINE_3D_POLYMESH,
   POLYLINE_POLYFACE,
+  DIM_LINEAR,
+  DIM_ANGULAR,
+  DIM_ANGULAR_3P,
+  DIM_DIAMETER,
+  DIM_RADIUS,
+  DIM_ORDINATE,
+  DIM_ORDINATE_TYPE,
+  DIM_ARC,
+  DIM_BLOCK_EXCLUSIVE,
 } from "./lldxf/const.js";
-import { Vec3, globalBsplineInterpolation, fitPointsToCadCv } from "./math/index.js";
-import type { UVec } from "./math/index.js";
+import {
+  Vec3,
+  NULLVEC,
+  arcAngleSpanDeg,
+  globalBsplineInterpolation,
+  fitPointsToCadCv,
+} from "./math/index.js";
+import type { UVec, UCS, ConstructionArc } from "./math/index.js";
+import { helix as helixPath } from "./path/shapes.js";
+import { toBsplinesAndVertices } from "./path/converter.js";
 import * as factory from "./entities/factory.js";
 import { ARROWS } from "./render/arrows.js";
 import {
@@ -78,6 +95,7 @@ import type {
   UnderlayDefinition,
   Leader,
   Dimension,
+  Helix,
 } from "./entities/index.js";
 import { DimStyleOverride } from "./entities/dimstyleoverride.js";
 import {
@@ -1219,6 +1237,673 @@ export class CreatorInterface {
       ).commit();
     }
     return leader;
+  }
+
+  // =========================================================================
+  // Dimension factory methods — faithful port of the upstream
+  // graphicsfactory.py `add_*_dim` family. Each (except
+  // `addMultiPointLinearDim`) returns a {@link DimStyleOverride}; the caller
+  // must invoke `render()` to build the geometry BLOCK. Keyword-only upstream
+  // arguments are collected into a trailing options object per TS convention.
+  // =========================================================================
+
+  /** PORT: builds a `DimStyleOverride`, converting the plain override dict to a Map. */
+  private _dimStyleOverride(
+    dimline: Dimension,
+    override?: Record<string, unknown> | null,
+  ): DimStyleOverride {
+    return new DimStyleOverride(
+      dimline,
+      override ? new Map(Object.entries(override)) : null,
+    );
+  }
+
+  /**
+   * Add horizontal, vertical or rotated linear {@link Dimension}. Returns a
+   * {@link DimStyleOverride}; call `render()` to generate the geometry.
+   */
+  addLinearDim(
+    base: UVec,
+    p1: UVec,
+    p2: UVec,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      angle?: number;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const type_ = { dimtype: DIM_LINEAR | DIM_BLOCK_EXCLUSIVE };
+    const dimline = this.newEntity("DIMENSION", type_) as unknown as Dimension;
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZDXF");
+    dxfattribs["defpoint"] = new Vec3(base); // group code 10
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dxfattribs["defpoint2"] = new Vec3(p1); // group code 13
+    dxfattribs["defpoint3"] = new Vec3(p2); // group code 14
+    dxfattribs["angle"] = Number(opts.angle ?? 0);
+    // text_rotation ALWAYS overrides implicit angles as absolute angle
+    // (x-axis=0, y-axis=90)!
+    if (opts.textRotation !== undefined && opts.textRotation !== null) {
+      dxfattribs["text_rotation"] = Number(opts.textRotation);
+    }
+    dimline.updateDxfAttribs(dxfattribs);
+    const style = this._dimStyleOverride(dimline, opts.override);
+    if (opts.location !== undefined && opts.location !== null) {
+      // special version, just for linear dimension
+      style.set_location(opts.location, false, false);
+    }
+    return style;
+  }
+
+  /**
+   * Add multiple linear dimensions for iterable `points`. Sets many design
+   * decisions itself and renders the geometry automatically — no `render()`
+   * call needed nor possible.
+   */
+  // PORT: async because `multi_point_linear_dimension` lives in
+  // render/dimLinear, which (dimLinear → dimBase → layouts/base →
+  // graphicsfactory) forms an ES-module initialization cycle with this file.
+  // A dynamic import defers loading dimLinear until call time — after every
+  // module has finished evaluating — which breaks the cycle. Upstream is
+  // synchronous; the geometry is still rendered before the promise resolves.
+  async addMultiPointLinearDim(
+    base: UVec,
+    points: Iterable<UVec>,
+    opts: {
+      angle?: number;
+      ucs?: UCS | null;
+      avoidDoubleRendering?: boolean;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+      discard?: boolean;
+    } = {},
+  ): Promise<void> {
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    const { multi_point_linear_dimension } = await import(
+      "./render/dimLinear.js"
+    );
+    multi_point_linear_dimension(
+      this,
+      base,
+      points,
+      opts.angle ?? 0,
+      opts.ucs ?? null,
+      opts.avoidDoubleRendering ?? true,
+      opts.dimstyle ?? "EZDXF",
+      opts.override ?? null,
+      dxfattribs,
+      opts.discard ?? false,
+    );
+  }
+
+  /** Add a linear dimension aligned with measurement points `p1` and `p2`. */
+  addAlignedDim(
+    p1: UVec,
+    p2: UVec,
+    distance: number,
+    opts: {
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const _p1 = new Vec3(p1);
+    const _p2 = new Vec3(p2);
+    const direction = _p2.sub(_p1);
+    const angle = direction.angleDeg;
+    const base = direction.orthogonal().normalize(distance).add(_p1);
+    return this.addLinearDim(base, _p1, _p2, {
+      dimstyle: opts.dimstyle ?? "EZDXF",
+      text: opts.text ?? "<>",
+      angle,
+      override: opts.override,
+      dxfattribs: opts.dxfattribs,
+    });
+  }
+
+  /** Add an angular {@link Dimension} from two lines, measured line1 → line2 CCW. */
+  addAngularDim2l(
+    base: UVec,
+    line1: readonly [UVec, UVec],
+    line2: readonly [UVec, UVec],
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const type_ = { dimtype: DIM_ANGULAR | DIM_BLOCK_EXCLUSIVE };
+    const dimline = this.newEntity("DIMENSION", type_) as unknown as Dimension;
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZ_CURVED");
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dxfattribs["defpoint2"] = new Vec3(line1[0]); // group code 13
+    dxfattribs["defpoint3"] = new Vec3(line1[1]); // group code 14
+    dxfattribs["defpoint4"] = new Vec3(line2[0]); // group code 15
+    dxfattribs["defpoint"] = new Vec3(line2[1]); // group code 10
+    dxfattribs["defpoint5"] = new Vec3(base); // group code 16
+    if (opts.textRotation !== undefined && opts.textRotation !== null) {
+      dxfattribs["text_rotation"] = Number(opts.textRotation);
+    }
+    dimline.updateDxfAttribs(dxfattribs);
+    const style = this._dimStyleOverride(dimline, opts.override);
+    if (opts.location !== undefined && opts.location !== null) {
+      style.user_location_override(opts.location);
+    }
+    return style;
+  }
+
+  /** Add an angular {@link Dimension} from three points, measured p1 → p2 CCW. */
+  addAngularDim3p(
+    base: UVec,
+    center: UVec,
+    p1: UVec,
+    p2: UVec,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const type_ = { dimtype: DIM_ANGULAR_3P | DIM_BLOCK_EXCLUSIVE };
+    const dimline = this.newEntity("DIMENSION", type_) as unknown as Dimension;
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZ_CURVED");
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dxfattribs["defpoint"] = new Vec3(base);
+    dxfattribs["defpoint2"] = new Vec3(p1);
+    dxfattribs["defpoint3"] = new Vec3(p2);
+    dxfattribs["defpoint4"] = new Vec3(center);
+    if (opts.textRotation !== undefined && opts.textRotation !== null) {
+      dxfattribs["text_rotation"] = Number(opts.textRotation);
+    }
+    dimline.updateDxfAttribs(dxfattribs);
+    const style = this._dimStyleOverride(dimline, opts.override);
+    if (opts.location !== undefined && opts.location !== null) {
+      style.user_location_override(opts.location);
+    }
+    return style;
+  }
+
+  /** Shortcut to create an angular dimension by center, radius and start/end angles. */
+  addAngularDimCra(
+    center: UVec,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    distance: number,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const sa = Number(startAngle);
+    const ea = Number(endAngle);
+    const extLineStart = Number(radius);
+    const dimLineOffset = Number(distance);
+    const center_ = new Vec3(center);
+    // ca = (sa + ea) / 2 is not correct: e.g. 30, -30 is 0 but should be 180
+    const centerAngle = sa + arcAngleSpanDeg(sa, ea) / 2.0;
+    const base = center_.add(
+      Vec3.fromDegAngle(centerAngle).mul(extLineStart + dimLineOffset),
+    );
+    const p1 = center_.add(Vec3.fromDegAngle(sa).mul(extLineStart));
+    const p2 = center_.add(Vec3.fromDegAngle(ea).mul(extLineStart));
+    return this.addAngularDim3p(base, center_, p1, p2, {
+      location: opts.location,
+      text: opts.text ?? "<>",
+      textRotation: opts.textRotation,
+      dimstyle: opts.dimstyle ?? "EZ_CURVED",
+      override: opts.override,
+      dxfattribs: opts.dxfattribs,
+    });
+  }
+
+  /** Shortcut to create an angular dimension from a {@link ConstructionArc}. */
+  addAngularDimArc(
+    arc: ConstructionArc,
+    distance: number,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    return this.addAngularDimCra(
+      arc.center,
+      arc.radius,
+      arc.startAngle,
+      arc.endAngle,
+      distance,
+      {
+        location: opts.location,
+        text: opts.text ?? "<>",
+        textRotation: opts.textRotation,
+        dimstyle: opts.dimstyle ?? "EZ_CURVED",
+        override: opts.override,
+        dxfattribs: opts.dxfattribs,
+      },
+    );
+  }
+
+  /** Add an `ArcDimension` from three points (center, p1, p2). */
+  addArcDim3p(
+    base: UVec,
+    center: UVec,
+    p1: UVec,
+    p2: UVec,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    // always set dimtype to 8 for DXF R2013+, the DXF export handles the
+    // version dependent dimtype
+    const type_ = { dimtype: DIM_ARC | DIM_BLOCK_EXCLUSIVE };
+    const dimline = this.newEntity(
+      "ARC_DIMENSION",
+      type_,
+    ) as unknown as Dimension;
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZ_CURVED");
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dxfattribs["defpoint"] = new Vec3(base);
+    dxfattribs["defpoint2"] = new Vec3(p1);
+    dxfattribs["defpoint3"] = new Vec3(p2);
+    dxfattribs["defpoint4"] = new Vec3(center);
+    dxfattribs["start_angle"] = 0.0; // unknown meaning
+    dxfattribs["end_angle"] = 0.0; // unknown meaning
+    dxfattribs["is_partial"] = 0; // unknown meaning
+    dxfattribs["has_leader"] = 0; // ignored by ezdxf
+    dxfattribs["leader_point1"] = NULLVEC; // ignored by ezdxf
+    dxfattribs["leader_point2"] = NULLVEC; // ignored by ezdxf
+    if (opts.textRotation !== undefined && opts.textRotation !== null) {
+      dxfattribs["text_rotation"] = Number(opts.textRotation);
+    }
+    dimline.updateDxfAttribs(dxfattribs);
+    const style = this._dimStyleOverride(dimline, opts.override);
+    if (opts.location !== undefined && opts.location !== null) {
+      style.user_location_override(opts.location);
+    }
+    return style;
+  }
+
+  /** Shortcut to create an arc dimension by center, radius and start/end angles. */
+  addArcDimCra(
+    center: UVec,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    distance: number,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const sa = Number(startAngle);
+    const ea = Number(endAngle);
+    const extLineStart = Number(radius);
+    const dimLineOffset = Number(distance);
+    const center_ = new Vec3(center);
+    const centerAngle = sa + arcAngleSpanDeg(sa, ea) / 2.0;
+    const base = center_.add(
+      Vec3.fromDegAngle(centerAngle).mul(extLineStart + dimLineOffset),
+    );
+    const p1 = center_.add(Vec3.fromDegAngle(sa).mul(extLineStart));
+    const p2 = center_.add(Vec3.fromDegAngle(ea).mul(extLineStart));
+    return this.addArcDim3p(base, center_, p1, p2, {
+      location: opts.location,
+      text: opts.text ?? "<>",
+      textRotation: opts.textRotation,
+      dimstyle: opts.dimstyle ?? "EZ_CURVED",
+      override: opts.override,
+      dxfattribs: opts.dxfattribs,
+    });
+  }
+
+  /** Shortcut to create an arc dimension from a {@link ConstructionArc}. */
+  addArcDimArc(
+    arc: ConstructionArc,
+    distance: number,
+    opts: {
+      location?: UVec | null;
+      text?: string;
+      textRotation?: number | null;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    return this.addArcDimCra(
+      arc.center,
+      arc.radius,
+      arc.startAngle,
+      arc.endAngle,
+      distance,
+      {
+        location: opts.location,
+        text: opts.text ?? "<>",
+        textRotation: opts.textRotation,
+        dimstyle: opts.dimstyle ?? "EZ_CURVED",
+        override: opts.override,
+        dxfattribs: opts.dxfattribs,
+      },
+    );
+  }
+
+  /**
+   * Add a diameter {@link Dimension} line, defined by a `center` and a point
+   * `mpoint` on the circle, or by `radius` + dimension line `angle` (degrees).
+   */
+  addDiameterDim(
+    center: UVec,
+    opts: {
+      mpoint?: UVec | null;
+      radius?: number | null;
+      angle?: number | null;
+      location?: UVec | null;
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const type_ = { dimtype: DIM_DIAMETER | DIM_BLOCK_EXCLUSIVE };
+    const dimline = this.newEntity("DIMENSION", type_) as unknown as Dimension;
+    const center_ = new Vec3(center);
+    let location: Vec3 | null = null;
+    let radiusVec: Vec3;
+    if (opts.location !== undefined && opts.location !== null) {
+      if (opts.radius === undefined || opts.radius === null) {
+        throw new Error("Argument radius is required.");
+      }
+      location = new Vec3(opts.location);
+      // (center - location) just works as expected, but in my understanding
+      // it should be: (location - center)
+      radiusVec = center_.sub(location).normalize(opts.radius);
+    } else if (opts.mpoint === undefined || opts.mpoint === null) {
+      // defined by radius and angle
+      if (opts.angle === undefined || opts.angle === null) {
+        throw new Error("Argument angle or mpoint required.");
+      }
+      if (opts.radius === undefined || opts.radius === null) {
+        throw new Error("Argument radius or mpoint required.");
+      }
+      radiusVec = Vec3.fromDegAngle(opts.angle, opts.radius);
+    } else {
+      radiusVec = new Vec3(opts.mpoint).sub(center_);
+    }
+    const p1 = center_.add(radiusVec);
+    const p2 = center_.sub(radiusVec);
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZ_RADIUS");
+    dxfattribs["defpoint"] = new Vec3(p1); // group code 10
+    dxfattribs["defpoint4"] = new Vec3(p2); // group code 15
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dimline.updateDxfAttribs(dxfattribs);
+    const style = this._dimStyleOverride(dimline, opts.override);
+    if (location !== null) {
+      style.user_location_override(location);
+    }
+    return style;
+  }
+
+  /** Shortcut to create a diameter dimension by two points on the circle. */
+  addDiameterDim2p(
+    p1: UVec,
+    p2: UVec,
+    opts: {
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const mpoint = new Vec3(p1);
+    const center = mpoint.lerp(p2);
+    return this.addDiameterDim(center, {
+      mpoint,
+      text: opts.text ?? "<>",
+      dimstyle: opts.dimstyle ?? "EZ_RADIUS",
+      override: opts.override,
+      dxfattribs: opts.dxfattribs,
+    });
+  }
+
+  /**
+   * Add a radius {@link Dimension} line, defined by a `center` and a point
+   * `mpoint` on the circle, or by `radius` + dimension line `angle` (degrees).
+   */
+  addRadiusDim(
+    center: UVec,
+    opts: {
+      mpoint?: UVec | null;
+      radius?: number | null;
+      angle?: number | null;
+      location?: UVec | null;
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const type_ = { dimtype: DIM_RADIUS | DIM_BLOCK_EXCLUSIVE };
+    const dimline = this.newEntity("DIMENSION", type_) as unknown as Dimension;
+    const center_ = new Vec3(center);
+    let location: Vec3 | null = null;
+    let mpoint: Vec3;
+    if (opts.location !== undefined && opts.location !== null) {
+      if (opts.radius === undefined || opts.radius === null) {
+        throw new Error("Argument radius is required.");
+      }
+      location = new Vec3(opts.location);
+      const radiusVec = location.sub(center_).normalize(opts.radius);
+      mpoint = center_.add(radiusVec);
+    } else if (opts.mpoint !== undefined && opts.mpoint !== null) {
+      mpoint = new Vec3(opts.mpoint);
+    } else {
+      // defined by radius and angle
+      if (opts.angle === undefined || opts.angle === null) {
+        throw new Error("Argument angle or mpoint required.");
+      }
+      if (opts.radius === undefined || opts.radius === null) {
+        throw new Error("Argument radius or mpoint required.");
+      }
+      mpoint = center_.add(Vec3.fromDegAngle(opts.angle, opts.radius));
+    }
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZ_RADIUS");
+    dxfattribs["defpoint4"] = new Vec3(mpoint); // group code 15
+    dxfattribs["defpoint"] = new Vec3(center_); // group code 10
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dimline.updateDxfAttribs(dxfattribs);
+    const style = this._dimStyleOverride(dimline, opts.override);
+    if (location !== null) {
+      style.user_location_override(location);
+    }
+    return style;
+  }
+
+  /** Shortcut to create a radius dimension by center and a measurement point. */
+  addRadiusDim2p(
+    center: UVec,
+    mpoint: UVec,
+    opts: {
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    return this.addRadiusDim(center, {
+      mpoint,
+      text: opts.text ?? "<>",
+      dimstyle: opts.dimstyle ?? "EZ_RADIUS",
+      override: opts.override,
+      dxfattribs: opts.dxfattribs,
+    });
+  }
+
+  /** Shortcut to create a radius dimension by center, radius and angle. */
+  addRadiusDimCra(
+    center: UVec,
+    radius: number,
+    angle: number,
+    opts: {
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    return this.addRadiusDim(center, {
+      radius,
+      angle,
+      text: opts.text ?? "<>",
+      dimstyle: opts.dimstyle ?? "EZ_RADIUS",
+      override: opts.override,
+      dxfattribs: opts.dxfattribs,
+    });
+  }
+
+  /**
+   * Add an ordinate type {@link Dimension} line. `dtype` selects 1 = x-type,
+   * 0 = y-type.
+   */
+  addOrdinateDim(
+    featureLocation: UVec,
+    offset: UVec,
+    dtype: number,
+    opts: {
+      origin?: UVec;
+      rotation?: number;
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    const dtype_ = Math.trunc(Number(dtype));
+    if (dtype_ !== 0 && dtype_ !== 1) {
+      throw new DXFValueError("invalid dtype (0, 1)");
+    }
+    const type_ = {
+      dimtype:
+        DIM_ORDINATE | DIM_BLOCK_EXCLUSIVE | (DIM_ORDINATE_TYPE * dtype_),
+    };
+    const dimline = this.newEntity("DIMENSION", type_) as unknown as Dimension;
+    const origin_ = new Vec3(opts.origin ?? NULLVEC);
+    const featureLocation_ = new Vec3(featureLocation);
+    const endPoint_ = featureLocation_.add(new Vec3(offset));
+    const dxfattribs = { ...(opts.dxfattribs ?? {}) };
+    dxfattribs["dimstyle"] = this._safeDimstyle(opts.dimstyle ?? "EZDXF");
+    dxfattribs["defpoint"] = origin_; // group code 10
+    const rotation = Number(opts.rotation ?? 0);
+    if (rotation) {
+      // Horizontal direction in clockwise orientation, see DXF reference
+      // for group code 51:
+      dxfattribs["horizontal_direction"] = -rotation;
+    }
+    const relativeFeatureLocation = featureLocation_.sub(origin_);
+    dxfattribs["defpoint2"] = origin_.add(
+      relativeFeatureLocation.rotateDeg(rotation),
+    );
+    dxfattribs["defpoint3"] = endPoint_.rotateDeg(rotation);
+    dxfattribs["text"] = String(opts.text ?? "<>");
+    dimline.updateDxfAttribs(dxfattribs);
+    return this._dimStyleOverride(dimline, opts.override);
+  }
+
+  /** Shortcut to add an x-type feature ordinate DIMENSION. */
+  addOrdinateXDim(
+    featureLocation: UVec,
+    offset: UVec,
+    opts: {
+      origin?: UVec;
+      rotation?: number;
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    return this.addOrdinateDim(featureLocation, offset, 1, opts);
+  }
+
+  /** Shortcut to add a y-type feature ordinate DIMENSION. */
+  addOrdinateYDim(
+    featureLocation: UVec,
+    offset: UVec,
+    opts: {
+      origin?: UVec;
+      rotation?: number;
+      text?: string;
+      dimstyle?: string;
+      override?: Record<string, unknown> | null;
+      dxfattribs?: Record<string, unknown>;
+    } = {},
+  ): DimStyleOverride {
+    return this.addOrdinateDim(featureLocation, offset, 0, opts);
+  }
+
+  /**
+   * Add a {@link Helix} entity. The center is always (0, 0, 0) and the helix
+   * axis direction is the +z-axis. (requires DXF R2000)
+   */
+  addHelix(
+    radius: number,
+    pitch: number,
+    turns: number,
+    ccw = true,
+    dxfattribs?: Record<string, unknown>,
+  ): Helix {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError("Helix requires DXF R2000");
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    const helix = this.newEntity("HELIX", attribs) as unknown as Helix;
+    const base = new Vec3(0, 0, 0);
+    helix.dxf.axis_base_point = base;
+    helix.dxf.radius = Number(radius);
+    helix.dxf.start_point = base.add(new Vec3(radius, 0, 0));
+    helix.dxf.axis_vector = new Vec3(0, 0, pitch > 0 ? 1 : -1);
+    helix.dxf.turns = turns;
+    helix.dxf.turn_height = pitch;
+    helix.dxf.handedness = ccw ? 1 : 0;
+    helix.dxf.constrain = 1; // turns
+    const p = helixPath(radius, pitch, turns, ccw);
+    const splines = [...toBsplinesAndVertices(p)];
+    if (splines.length) {
+      helix.applyConstructionTool(splines[0]);
+    }
+    return helix;
   }
 }
 
