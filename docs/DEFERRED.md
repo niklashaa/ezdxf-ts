@@ -8,7 +8,6 @@ completes, sweep this file and port what it unblocked.
 
 | upstream (tests/) | blocked by | unblocks in |
 |---|---|---|
-| test_00.../test_023_fix_invalid_located_group_codes.py | ezdxf.entities.LWPolyline | phase 3 |
 | test_00.../test_055_recover_loader.py | ezdxf.recover | phase 6 |
 
 ## Skipped blocks inside ported test files (grep `it.skip`/`describe.skip`)
@@ -33,6 +32,13 @@ completes, sweep this file and port what it unblocked.
 - src/tools/binarydata.ts: ByteStream/BitStream (exercised by proxygraphic/dwg-adjacent tests, later phases)
 
 ## Upstream defects/quirks found (do NOT "fix" silently)
+
+- src/entities/dxfobj.ts VBAProject.copyData: upstream `entity.data =
+  entity.data` is a no-op (does NOT copy self.data to the clone). Replicated.
+- src/entities/dxfobj.ts SortEntsTable.copyData: upstream copies the CLONE's
+  own empty table (`entity.table = dict(entity.table)`), not self.table.
+  Replicated. Also one DXFStructureError message interpolates the wrong tag's
+  group code — kept upstream text.
 
 - src/math/vector.ts `radians` helper computes `(deg*PI)/180`, but CPython's
   `math.radians` computes `deg*(PI/180)` — a 1-ULP difference. Combined with V8

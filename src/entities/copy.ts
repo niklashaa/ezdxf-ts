@@ -6,7 +6,11 @@
 import { DXFError } from "../lldxf/const.js";
 import { Tags } from "../lldxf/tags.js";
 import { AppData } from "./appdata.js";
-import type { Reactors } from "./appdata.js";
+import { XData } from "./xdata.js";
+// PORT: the real DXFEntity now exists (dxfentity.ts). Imported as a type only,
+// so there is no runtime import cycle (dxfentity.ts imports default_copy /
+// CopyNotSupported from here).
+import type { DXFEntity } from "./dxfentity.js";
 
 export class CopyNotSupported extends DXFError {}
 
@@ -49,37 +53,7 @@ export function makeCopySettings(overrides: Partial<CopySettings> = {}): CopySet
 export interface LogMessage {
   message: string;
   level: number;
-  entity?: CopyableEntity;
-}
-
-// PORT: provisional structural type for `DXFEntity`. The real class lands with
-// dxfentity.ts (phase 3); replace this with a direct import when available. Only
-// the members touched by `CopyStrategy.copy()` are typed here.
-export interface CopyableEntity {
-  doc: unknown;
-  dxf: CopyableNamespace;
-  extensionDict?: CopyableExtensionDict;
-  reactors?: Reactors;
-  proxyGraphic?: Uint8Array;
-  appdata?: AppData;
-  xdata?: CopyableXData;
-  setSourceOfCopy(source: CopyableEntity): void;
-  copyData(clone: CopyableEntity, copyStrategy: CopyStrategy): void;
-}
-
-interface CopyableNamespace {
-  copy(target: CopyableEntity): CopyableNamespace;
-  resetHandles(): void;
-}
-
-interface CopyableExtensionDict {
-  isAlive: boolean;
-  copy(strategy: CopyStrategy): CopyableExtensionDict;
-}
-
-// PORT: provisional — the real XData container lands with xdata.ts (phase 3).
-interface CopyableXData {
-  clone(): CopyableXData;
+  entity?: DXFEntity;
 }
 
 export class CopyStrategy {
@@ -98,7 +72,7 @@ export class CopyStrategy {
    * This copy is NOT stored in the entity database and does NOT reside in any
    * layout, block, table or objects section!
    */
-  copy<T extends CopyableEntity>(entity: T): T {
+  copy<T extends DXFEntity>(entity: T): T {
     const settings = this.settings;
     const clone = new (entity.constructor as new () => T)();
     const doc = entity.doc;
@@ -132,7 +106,7 @@ export class CopyStrategy {
 
     // if xdata contains handles, they are treated as shared resources
     if (settings.copyXdata) {
-      clone.xdata = entity.xdata?.clone();
+      clone.xdata = deepCopyXData(entity.xdata);
     }
 
     if (settings.setSourceOfCopy) {
@@ -146,7 +120,7 @@ export class CopyStrategy {
   static addLogMessage(
     msg: string,
     level: number = LOG_WARNING,
-    entity?: CopyableEntity,
+    entity?: DXFEntity,
   ): void {
     CopyStrategy.log.push({ message: msg, level, entity });
   }
@@ -171,6 +145,22 @@ function deepCopyAppData(appdata: AppData | undefined): AppData | undefined {
   }
   const clone = new AppData();
   for (const [appid, tags] of appdata.data) {
+    clone.data.set(appid, cloneTags(tags));
+  }
+  return clone;
+}
+
+/**
+ * PORT: `copy.deepcopy(XData)` — new container, cloned tag lists, shared
+ * immutable tags. Mirrors {@link deepCopyAppData}; upstream copies xdata with a
+ * plain `deepcopy(entity.xdata)`.
+ */
+function deepCopyXData(xdata: XData | undefined): XData | undefined {
+  if (xdata === undefined) {
+    return undefined;
+  }
+  const clone = new XData();
+  for (const [appid, tags] of xdata.data) {
     clone.data.set(appid, cloneTags(tags));
   }
   return clone;
