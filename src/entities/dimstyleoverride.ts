@@ -590,10 +590,8 @@ export class DimStyleOverride {
   }
 
   /** Get designated DIMENSION renderer. (internal API) */
-  get_renderer(_ucs?: UCS): unknown {
-    // PORT: needs render dim machinery, W-F2. The W-F2 agent replaces this body
-    // with: `return this.doc.dimensionRenderer.dispatch(this, ucs);`
-    throw new Error("PORT: needs render dim machinery, W-F2");
+  get_renderer(ucs?: UCS): unknown {
+    return this.doc.dimensionRenderer.dispatch(this, ucs);
   }
 
   /**
