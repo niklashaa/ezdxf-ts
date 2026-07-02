@@ -1,0 +1,376 @@
+// Port of upstream/tests/test_00_dxf_low_level_structs/test_041_group_tags.py
+// Created: 13.03.2011, 2018 rewritten for pytest
+// Copyright (C) 2011-2019, Manfred Moitzi
+// License: MIT License
+import { describe, it, expect, beforeEach } from "vitest";
+import { groupTags, internalTagCompiler } from "../../src/lldxf/tags.js";
+import type { Tags } from "../../src/lldxf/tags.js";
+
+const TESTTAGS = `  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LTYPE
+ 70
+     5
+  0
+LTYPE
+  2
+CONTINUOUS
+ 70
+     0
+  3
+Solid line
+ 72
+    65
+ 73
+     0
+ 40
+0.0
+  0
+LTYPE
+  2
+CENTER
+ 70
+     0
+  3
+Center ____ _ ____ _ ____ _ ____ _ ____ _ ____
+ 72
+    65
+ 73
+     4
+ 40
+2.0
+ 49
+1.25
+ 49
+-0.25
+ 49
+0.25
+ 49
+-0.25
+  0
+LTYPE
+  2
+DASHED
+ 70
+     0
+  3
+Dashed __ __ __ __ __ __ __ __ __ __ __ __ __ _
+ 72
+    65
+ 73
+     2
+ 40
+0.75
+ 49
+0.5
+ 49
+-0.25
+  0
+LTYPE
+  2
+PHANTOM
+ 70
+     0
+  3
+Phantom ______  __  __  ______  __  __  ______
+ 72
+    65
+ 73
+     6
+ 40
+2.5
+ 49
+1.25
+ 49
+-0.25
+ 49
+0.25
+ 49
+-0.25
+ 49
+0.25
+ 49
+-0.25
+  0
+LTYPE
+  2
+HIDDEN
+ 70
+     0
+  3
+Hidden __ __ __ __ __ __ __ __ __ __ __ __ __ __
+ 72
+    65
+ 73
+     2
+ 40
+9.5249999999999986
+ 49
+6.3499999999999988
+ 49
+-3.1749999999999989
+  0
+ENDTAB
+  0
+TABLE
+  2
+LAYER
+ 70
+     3
+  0
+LAYER
+  2
+0
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+VIEW_PORT
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  2
+DEFPOINTS
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+TABLE
+  2
+STYLE
+ 70
+     5
+  0
+STYLE
+  2
+STANDARD
+ 70
+     0
+ 40
+0.0
+ 41
+1.0
+ 50
+0.0
+ 71
+     0
+ 42
+0.2
+  3
+txt
+  4
+
+  0
+STYLE
+  2
+ANNOTATIVE
+ 70
+     0
+ 40
+0.0
+ 41
+1.0
+ 50
+0.0
+ 71
+     0
+ 42
+0.2
+  3
+txt
+  4
+
+  0
+STYLE
+  2
+NOTES
+ 70
+     0
+ 40
+3.0
+ 41
+1.0
+ 50
+0.0
+ 71
+     0
+ 42
+0.2
+  3
+txt
+  4
+
+  0
+STYLE
+  2
+TITLES
+ 70
+     0
+ 40
+6.0
+ 41
+1.0
+ 50
+0.0
+ 71
+     0
+ 42
+0.2
+  3
+txt
+  4
+
+  0
+STYLE
+  2
+
+ 70
+     1
+ 40
+0.0
+ 41
+1.0
+ 50
+0.0
+ 71
+     0
+ 42
+0.2
+  3
+ltypeshp.shx
+  4
+
+  0
+ENDTAB
+  0
+TABLE
+  2
+VIEW
+ 70
+     0
+  0
+ENDTAB
+  0
+TABLE
+  2
+UCS
+ 70
+     0
+  0
+ENDTAB
+  0
+TABLE
+  2
+APPID
+ 70
+    10
+  0
+APPID
+  2
+ACAD
+ 70
+     0
+  0
+APPID
+  2
+ACADANNOPO
+ 70
+     0
+  0
+APPID
+  2
+ACADANNOTATIVE
+ 70
+     0
+  0
+APPID
+  2
+ACAD_DSTYLE_DIMJAG
+ 70
+     0
+  0
+APPID
+  2
+ACAD_DSTYLE_DIMTALN
+ 70
+     0
+  0
+APPID
+  2
+ACAD_MLEADERVER
+ 70
+     0
+  0
+APPID
+  2
+ACAECLAYERSTANDARD
+ 70
+     0
+  0
+APPID
+  2
+ACAD_EXEMPT_FROM_CAD_STANDARDS
+ 70
+     0
+  0
+APPID
+  2
+ACAD_DSTYLE_DIMBREAK
+ 70
+     0
+  0
+APPID
+  2
+ACAD_PSEXT
+ 70
+     0
+  0
+ENDTAB
+`;
+
+describe("group_tags", () => {
+  let groups: Tags[];
+
+  beforeEach(() => {
+    groups = [...groupTags(internalTagCompiler(TESTTAGS))];
+  });
+
+  it("init", () => {
+    expect(groups.length).toBe(36);
+  });
+
+  it("first group", () => {
+    expect(groups[0]![0]!.value).toBe("SECTION");
+    expect(groups[0]!.length).toBe(2);
+  });
+
+  it("second group", () => {
+    expect(groups[1]![0]!.value).toBe("TABLE");
+    expect(groups[1]!.length).toBe(3);
+  });
+
+  it("last group", () => {
+    expect(groups.at(-1)![0]!.value).toBe("ENDTAB");
+    expect(groups.at(-1)!.length).toBe(1);
+  });
+});
