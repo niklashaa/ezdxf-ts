@@ -200,7 +200,7 @@ export class Layouts {
     if (this.has(name)) {
       return;
     }
-    const blockLayout = this.doc.blocks.get(blockRecordName);
+    const blockLayout = this.doc.blocks.get(blockRecordName)!;
     this._newFromBlockLayout(name, blockLayout, taborder);
   }
 
@@ -212,7 +212,7 @@ export class Layouts {
     const dxfattribs = {
       owner: this._dxf_layouts.dxf.handle,
       name,
-      block_record_handle: blockLayout.block_record_handle,
+      block_record_handle: blockLayout.blockRecordHandle,
       taborder,
     };
     const dxfLayout = this.doc.objects.newEntity(

@@ -46,8 +46,12 @@ INSBASE
 0.0
 `;
 
-// PORT: `ezdxf.new("AC1009")` needs the Drawing document.
-it.skip("new drawing (needs Drawing, phase 4 W6)", () => {});
+// DEFERRED sweep (phase 4 W6): activated once Drawing landed.
+it("new drawing", async () => {
+  const { new: newDoc } = await import("../../src/filemanagement.js");
+  const dwg = newDoc("AC1009");
+  expect(dwg.dxfversion).toBe("AC1009");
+});
 
 it("valid header", () => {
   const tags = [...Tags.fromText(TESTHEADER)].slice(2, -1);

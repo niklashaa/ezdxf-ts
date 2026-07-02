@@ -22,7 +22,30 @@ completes, sweep this file and port what it unblocked.
 
 - src/math/shape.ts: empty-shape boundingBox returns empty box instead of
   raising EmptyShapeError (class unported).
-- src/lldxf/loader.ts: entity-loading half throws — needs entities/factory (phase 3).
+- ~~src/lldxf/loader.ts: entity-loading half throws — needs entities/factory.~~
+  RESOLVED (phase 4 W7): `loadDxfEntities` / `loadAndBindDxfContent` now wire
+  `factory.load` / `factory.bind`; exercised by the full load path (test 420/422).
+
+## DEFERRED sweep — phase 4 W6/W7 (Drawing landed)
+
+Un-skipped now that `Drawing` / `Layouts` / `BlocksSection` exist:
+- tests/entities/110_dxfentity.test.ts — `GetLayout` describe (4 cases) activated.
+- tests/entities/112a_dxfgfx.test.ts — `unlink from layout` activated.
+- tests/document/401_header_section.test.ts — `new drawing` activated.
+- tests/document/402_classes.test.ts — `count class instances` counter-reset half
+  activated; the add_image increment half stays skipped (needs IMAGE, phase 5).
+- tests/document/407_entity_section.test.ts — `iterate entities section` activated.
+- tests/document/312_virtual_layout.test.ts — copy/move all-to-real-layout (3)
+  activated; the two sub-entity cases stay skipped (need POLYLINE, phase 5).
+
+Reclassified (were "phase 4", actually phase 5):
+- tests/query/307_groupby.test.ts — the 4 Drawing-fixture cases need
+  add_polyline2d in the fixture (POLYLINE, phase 5).
+
+Still deferred (need unported entities / sanitizer):
+- 308 supported-attribute select, 137 SortEntsTable, 120 textstyle-from-text,
+  019 new-table-entry-style-handle, 404a shape-file export, 410 load-table,
+  408 sanitizer/audit cases — tracked at their skip sites.
 
 ## Ported-but-untested code (needs coverage when consumers land)
 

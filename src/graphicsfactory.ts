@@ -56,15 +56,19 @@ import type { BlockRecordTable } from "./sections/table.js";
 
 /** PORT: structural view of a `BlockLayout` (layouts/blocklayout.ts). */
 export interface BlockLayoutLike {
-  block_record: BlockRecord;
-  readonly block_record_handle: string | null;
+  blockRecord: BlockRecord;
+  readonly blockRecordHandle: string | null;
 }
 
-/** PORT: structural view of the (phase-4 W7) `BlocksSection`. */
+/** PORT: structural view of the `BlocksSection` (sections/blocks.ts). */
 export interface BlocksLike {
   // PORT: quoted so this is a method named "new", not a construct signature.
-  "new"(name: string, dxfattribs?: Record<string, unknown>): BlockLayoutLike;
-  get(name: string): BlockLayoutLike;
+  "new"(
+    name: string,
+    basePoint?: UVec,
+    dxfattribs?: Record<string, unknown>,
+  ): BlockLayoutLike;
+  get(name: string): BlockLayoutLike | null;
   /** PORT: Python `name in blocks`. */
   has(name: string): boolean;
   renameBlock(oldName: string, newName: string): void;

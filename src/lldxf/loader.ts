@@ -7,6 +7,9 @@
 import { DXFStructureError } from "./const.js";
 import { groupTags, Tags } from "./tags.js";
 import { DXFTag } from "./types.js";
+import { ExtendedTags } from "./extendedtags.js";
+import * as factory from "../entities/factory.js";
+import type { DXFEntity } from "../entities/dxfentity.js";
 
 // PORT: logging.getLogger("ezdxf"). Structure warnings are not observed by the
 // test suite; modelled as a no-op logger.
@@ -105,21 +108,39 @@ export function loadDxfStructure(
   return sections;
 }
 
-// PORT: the entity-loading half of loader.py depends on `ezdxf.entities.factory`
-// and `ezdxf.lldxf.extendedtags` (phase 3, not yet ported). The skeletons are
-// kept but throw until those modules land.
-const PENDING = "PORT: pending entities/factory (phase 3)";
-
 export function* loadDxfEntities(
-  _entities: Iterable<Tags>,
-  _doc?: unknown,
-): IterableIterator<unknown> {
-  throw new Error(PENDING);
+  entities: Iterable<Tags>,
+  doc: factory.DrawingLike | null = null,
+): IterableIterator<DXFEntity> {
+  for (const entity of entities) {
+    yield factory.load(new ExtendedTags(entity), doc);
+  }
 }
 
 export function loadAndBindDxfContent(
-  _sections: Map<string, unknown>,
-  _doc: unknown,
+  sections: SectionDict,
+  doc: factory.DrawingLike,
 ): void {
-  throw new Error(PENDING);
+  // HEADER has no database entries.
+  const db = doc.entitydb;
+  for (const name of ["TABLES", "CLASSES", "ENTITIES", "BLOCKS", "OBJECTS"]) {
+    if (sections.has(name)) {
+      const section = sections.get(name)! as unknown as (Tags | DXFEntity)[];
+      let index = 0;
+      for (const entity of loadDxfEntities(section as Tags[], doc)) {
+        const handle = entity.dxf.get("handle") as string | null | undefined;
+        if (handle && db.has(handle)) {
+          logger.warning(
+            `Found non-unique entity handle #${handle}, ` +
+              `data validation is required.`,
+          );
+        }
+        // Replace Tags() by DXFEntity() objects
+        section[index] = entity;
+        // Bind entities to the DXF document:
+        factory.bind(entity, doc);
+        index += 1;
+      }
+    }
+  }
 }

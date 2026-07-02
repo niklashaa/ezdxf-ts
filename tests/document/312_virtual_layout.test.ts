@@ -9,6 +9,7 @@
 
 import { describe, it, expect, beforeEach } from "vitest";
 import { VirtualLayout } from "../../src/layouts/index.js";
+import { new as newDoc } from "../../src/filemanagement.js";
 
 describe("VirtualLayout", () => {
   let layout: VirtualLayout;
@@ -48,11 +49,45 @@ describe("VirtualLayout", () => {
     expect(layout.length).toBe(0);
   });
 
-  // The following cases require a real Drawing document (ezdxf.new() /
-  // modelspace), which lands with the W6 document wave.
-  it.skip("test_can_add_entity_to_a_real_layout — needs Drawing, W6 document", () => {});
-  it.skip("test_copy_all_entities_to_a_real_layout — needs Drawing, W6 document", () => {});
-  it.skip("test_move_all_entities_to_a_real_layout — needs Drawing, W6 document", () => {});
-  it.skip("test_copy_all_sub_entities_to_a_real_layout — needs Drawing, W6 document", () => {});
-  it.skip("test_move_all_sub_entities_to_a_real_layout — needs Drawing, W6 document", () => {});
+  // DEFERRED sweep (phase 4 W6): activated once Drawing / layouts landed.
+  it("test_can_add_entity_to_a_real_layout", () => {
+    const msp = newDoc().modelspace();
+    const point = layout.addPoint([0, 0]);
+    msp.addEntity(point);
+    expect(msp.has(point)).toBe(true);
+    expect(point.dxf.handle).not.toBeNull();
+  });
+
+  it("test_copy_all_entities_to_a_real_layout", () => {
+    const doc = newDoc();
+    const msp = doc.modelspace();
+    const point = layout.addPoint([0, 0]);
+    layout.copyAllToLayout(msp);
+    const copy = msp.at(-1);
+    expect(layout.length).toBe(1); // do not remove from virtual layout
+    expect(copy).not.toBe(point); // entity should be copied
+    expect(copy.doc).toBe(doc);
+    expect(copy.dxf.handle).not.toBeNull();
+    expect(copy.dxf.owner).toBe(msp.layoutKey); // new layout as owner
+    expect(doc.entitydb.has(copy.dxf.handle as string)).toBe(true);
+  });
+
+  it("test_move_all_entities_to_a_real_layout", () => {
+    const doc = newDoc();
+    const msp = doc.modelspace();
+    const point = layout.addPoint([0, 0]);
+    layout.moveAllToLayout(msp);
+    const entity = msp.at(-1);
+    expect(layout.length).toBe(0); // remove from virtual layout
+    expect(entity).toBe(point);
+    expect(entity.doc).toBe(doc);
+    expect(entity.dxf.handle).not.toBeNull();
+    expect(entity.dxf.owner).toBe(msp.layoutKey);
+    expect(doc.entitydb.has(entity.dxf.handle as string)).toBe(true);
+  });
+
+  // PORT: the two sub-entity cases add a POLYLINE (VERTEX/SEQEND) — needs the
+  // POLYLINE entity (phase 5).
+  it.skip("test_copy_all_sub_entities_to_a_real_layout (needs POLYLINE, phase 5)", () => {});
+  it.skip("test_move_all_sub_entities_to_a_real_layout (needs POLYLINE, phase 5)", () => {});
 });

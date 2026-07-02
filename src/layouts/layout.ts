@@ -115,7 +115,7 @@ export class Layout extends BaseLayout {
     const attribs = dxfattribs ?? {};
     Object.assign(attribs, {
       name,
-      block_record_handle: blockLayout.block_record_handle,
+      block_record_handle: blockLayout.blockRecordHandle,
     });
     const dxfLayout = doc.objects.newEntity(
       "LAYOUT",

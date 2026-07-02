@@ -58,10 +58,30 @@ it("empty section", () => {
   expect(t2).toEqual(t1);
 });
 
-it.skip("count class instances (needs Drawing, phase 4 W6)", () => {
-  // Upstream builds ezdxf.new("R2004"), adds an IMAGEDEF + IMAGE and checks the
-  // per-class instance counters — requires a full Drawing.
+// DEFERRED sweep (phase 4 W6): the counter-reset half is activated; the second
+// half (add_image_def + add_image incrementing the counters) needs the IMAGE /
+// IMAGEDEF entities (phase 5) and stays skipped below.
+it("count class instances — zero before any instances exist", async () => {
+  const { new: newDoc } = await import("../../src/filemanagement.js");
+  const doc = newDoc("R2004");
+  const instanceCount = (name: string): number =>
+    doc.classes.get(name).dxf.instance_count as number;
+
+  doc.classes.addClass("IMAGE");
+  doc.classes.addClass("IMAGEDEF");
+  doc.classes.addClass("IMAGEDEF_REACTOR");
+  doc.classes.addClass("RASTERVARIABLES");
+
+  doc.classes.updateInstanceCounters();
+  expect(instanceCount("IMAGE")).toBe(0);
+  expect(instanceCount("IMAGEDEF")).toBe(0);
+  expect(instanceCount("IMAGEDEF_REACTOR")).toBe(0);
+  expect(instanceCount("RASTERVARIABLES")).toBe(0);
 });
+
+// PORT: the instance-counter increment path needs the IMAGE / IMAGEDEF entities
+// and doc.add_image_def / msp.add_image (phase 5).
+it.skip("count class instances — increments after add_image (needs IMAGE, phase 5)", () => {});
 
 const EMPTYSEC = `  0
 SECTION

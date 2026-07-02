@@ -6,13 +6,16 @@
 // reality it is a section in the DXF file containing the entities of the
 // modelspace and the active paperspace.
 //
-// The only upstream case round-trips through a live `Drawing`:
-// `ezdxf.new()` -> `doc.modelspace().add_line(...)` -> `list(doc.entities)[-1]`,
-// then asserts `entity.doc is doc`. That exercises the full Drawing + layouts +
-// graphicsfactory wiring (phase 4 W6), none of which is available yet, and a
-// fake-doc stand-in would only test the stand-in. Kept as a skip so the coverage
-// ledger stays complete.
+// DEFERRED sweep (phase 4 W6): activated once Drawing + layouts + the graphics
+// factory landed.
 
-import { it } from "vitest";
+import { it, expect } from "vitest";
+import { new as newDoc } from "../../src/filemanagement.js";
 
-it.skip("iterate entities section (needs Drawing + modelspace.add_line, phase 4 W6)", () => {});
+it("iterate entities section", () => {
+  const doc = newDoc();
+  const m = doc.modelspace();
+  m.addLine([0, 0], [1, 1]);
+  const entity = [...doc.entities].at(-1)!;
+  expect(entity.doc).toBe(doc); // check drawing attribute
+});

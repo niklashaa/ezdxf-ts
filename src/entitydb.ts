@@ -234,8 +234,11 @@ export class EntityDB {
       }
       return;
     }
+    // PORT: an unset handle is Python `None` — represented as `null` for
+    // factory-created entities but `undefined` for tag-loaded DXFTagStorage
+    // (no handle DXFAttr default). `== null` matches upstream `if handle is None`.
     let handle = entity.dxf.handle as string | null;
-    if (handle === null) {
+    if (handle == null) {
       handle = this.nextHandle();
       entity.updateHandle(handle);
     }

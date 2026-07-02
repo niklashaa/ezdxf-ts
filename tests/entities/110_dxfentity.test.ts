@@ -3,6 +3,7 @@
 // License: MIT License
 import { describe, it, expect, beforeEach } from "vitest";
 import { DXFAttributeError, DXF12, DXFValueError } from "../../src/lldxf/const.js";
+import { new as newDoc } from "../../src/filemanagement.js";
 import { TagCollector, TagWriter, StringWriter } from "../../src/lldxf/tagwriter.js";
 import { DXFEntity, DXFTagStorage } from "../../src/entities/dxfentity.js";
 import { Line } from "../../src/entities/line.js";
@@ -483,12 +484,41 @@ describe("Reactors", () => {
   });
 });
 
-// PORT: needs Drawing (ezdxf.new / modelspace / layouts) — phase 4.
-describe.skip("GetLayout (needs Drawing, phase 4)", () => {
-  it("get layout model space", () => {});
-  it("get layout paper space", () => {});
-  it("get layout block", () => {});
-  it("get layout without layout", () => {});
+// DEFERRED sweep (phase 4 W6): activated once Drawing / layouts landed.
+describe("GetLayout", () => {
+  const makeDoc = () => newDoc();
+
+  it("get layout model space", () => {
+    const doc = makeDoc();
+    const msp = doc.modelspace();
+    const circle = msp.addCircle([0, 0], 1);
+    const layout = circle.getLayout() as unknown as { name: string };
+    expect(msp.name).toBe(layout.name);
+  });
+
+  it("get layout paper space", () => {
+    const doc = makeDoc();
+    const psp = doc.layout();
+    const circle = psp.addCircle([0, 0], 1);
+    const layout = circle.getLayout() as unknown as { name: string };
+    expect(psp.name).toBe(layout.name);
+  });
+
+  it("get layout block", () => {
+    const doc = makeDoc();
+    const block = doc.blocks.new("TEST");
+    const circle = block.addCircle([0, 0], 1);
+    const layout = circle.getLayout() as unknown as { name: string };
+    expect(block.name).toBe(layout.name);
+  });
+
+  it("get layout without layout", () => {
+    const doc = makeDoc();
+    const msp = doc.modelspace();
+    const circle = msp.addCircle([0, 0], 1);
+    msp.unlinkEntity(circle);
+    expect(circle.getLayout()).toBeNull();
+  });
 });
 
 // PORT: `xdata_list == [(1000, "DSTYLE"), ...]` — compare a Tags container to a

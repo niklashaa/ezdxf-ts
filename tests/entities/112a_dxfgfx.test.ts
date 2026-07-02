@@ -2,6 +2,7 @@
 // Copyright (c) 2019-2022 Manfred Moitzi
 // License: MIT License
 import { describe, it, expect, beforeEach } from "vitest";
+import { new as newDoc } from "../../src/filemanagement.js";
 import { DXFGraphic, isGraphicEntity } from "../../src/entities/dxfgfx.js";
 import { Matrix44 } from "../../src/math/index.js";
 import { Tags } from "../../src/lldxf/tags.js";
@@ -147,8 +148,19 @@ describe("DXFGraphic", () => {
     expect(mockup.rotateZ(1)).toBe(mockup);
   });
 
-  it.skip("unlink from layout (needs Drawing, phase 4)", () => {
-    // needs ezdxf.new() / modelspace() — deferred to phase 4.
+  // DEFERRED sweep (phase 4 W6): activated once Drawing / layouts landed.
+  it("unlink from layout", () => {
+    const doc = newDoc();
+    const msp = doc.modelspace();
+    const point = msp.addPoint([0, 0]);
+    expect(point.dxf.owner).not.toBeNull();
+    point.unlinkFromLayout();
+    expect(point.dxf.owner).toBeNull();
+    // Do not delete unlinked entity from entitydb.
+    expect(doc.entitydb.has(point.dxf.handle as string)).toBe(true);
+
+    // unlinking an already unlinked entity should pass silently
+    point.unlinkFromLayout();
   });
 
   it("unlink from layout without doc", () => {

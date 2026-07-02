@@ -12,10 +12,14 @@ import { groupby } from "../../src/groupby.js";
 import { DXFValueError } from "../../src/lldxf/const.js";
 
 describe("groupby", () => {
-  it.skip("groupby dxfattrib — needs Drawing/modelspace, phase 4", () => {});
-  it.skip("groupby not existing dxfattrib — needs Drawing/modelspace, phase 4", () => {});
-  it.skip("groupby key — needs Drawing/modelspace, phase 4", () => {});
-  it.skip("groupby result — needs Drawing/modelspace, phase 4", () => {});
+  // PORT: the upstream fixture builds its modelspace with add_polyline2d (color
+  // 6 on "lay_lines"); the LINE/POLYLINE mix is what makes "lay_lines" hold 2
+  // entities and yields the (6,"lay_lines") group key. POLYLINE is phase 5, so
+  // the fixture can not be reproduced faithfully — reclassified from phase 4.
+  it.skip("groupby dxfattrib — needs POLYLINE fixture, phase 5", () => {});
+  it.skip("groupby not existing dxfattrib — needs POLYLINE fixture, phase 5", () => {});
+  it.skip("groupby key — needs POLYLINE fixture, phase 5", () => {});
+  it.skip("groupby result — needs POLYLINE fixture, phase 5", () => {});
 
   it("calling convention", () => {
     // both query arguments are set

@@ -845,6 +845,13 @@ export class DXFTagStorage extends DXFEntity {
   xtags: ExtendedTags;
   embeddedObjects: Tags[] | null;
 
+  // PORT: interim bridge — upstream never loads POLYLINE/INSERT as tag
+  // storage because every LINKED_ENTITIES type is implemented there. Until
+  // Insert/Polyline are ported (phase 5), the entity_linker attaches their
+  // sub-entities (VERTEX/ATTRIB/SEQEND) here so real files load and export
+  // verbatim. Remove/re-evaluate once phase 5 lands.
+  readonly linkedEntities: DXFEntity[] = [];
+
   // PORT: DXFTYPE is overridden per instance by store_tags (Python assigns
   // `self.DXFTYPE`); back it with a slot and keep the class-static delegation
   // as the default.
@@ -974,6 +981,30 @@ export class DXFTagStorage extends DXFEntity {
     this.embeddedObjects = tags.embeddedObjects;
   }
 
+  /** PORT: interim bridge for the entity_linker, see `linkedEntities`. */
+  linkEntity(entity: DXFEntity): void {
+    this.linkedEntities.push(entity);
+  }
+
+  /** PORT: interim bridge for the entity_linker, see `linkedEntities`. */
+  linkSeqend(seqend: DXFEntity): void {
+    this.linkedEntities.push(seqend);
+  }
+
+  /**
+   * PORT: first raw tag value for `code` across the stored subclasses —
+   * lets the entity_linker read INSERT's attribs_follow flag (66) without a
+   * DXF attribute definition.
+   */
+  getFirstTagValue(code: number, defaultValue: unknown = null): unknown {
+    for (const subclass of this.xtags.subclasses) {
+      for (const tag of subclass) {
+        if (tag.code === code) return tag.value;
+      }
+    }
+    return defaultValue;
+  }
+
   override exportEntity(tagwriter: AbstractTagWriter): void {
     // Write subclass tags as they are.
     for (const subclass of this.xtags.subclasses.slice(1)) {
@@ -986,10 +1017,24 @@ export class DXFTagStorage extends DXFEntity {
     }
   }
 
+  override exportDxf(tagwriter: AbstractTagWriter): void {
+    super.exportDxf(tagwriter);
+    // PORT: interim bridge — mirrors upstream LinkedEntities.export_dxf
+    // (main entity, then sub-entities incl. trailing SEQEND) for linked
+    // structures stored verbatim; see `linkedEntities`.
+    for (const linked of this.linkedEntities) {
+      if (linked.isAlive) linked.exportDxf(tagwriter);
+    }
+  }
+
   override destroy(): void {
     if (!this.isAlive) {
       return;
     }
+    for (const linked of this.linkedEntities) {
+      if (linked.isAlive) linked.destroy();
+    }
+    this.linkedEntities.length = 0;
     this.xtags = undefined as unknown as ExtendedTags;
     super.destroy();
   }

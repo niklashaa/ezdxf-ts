@@ -13,4 +13,9 @@ export const options = {
   loadProxyGraphics: true,
   /** Store proxy graphics on export. */
   storeProxyGraphics: true,
+  /**
+   * Write fixed meta data (dates and GUIDs) for deterministic test output.
+   * Upstream `ezdxf.options.write_fixed_meta_data_for_testing`; default `false`.
+   */
+  writeFixedMetaDataForTesting: false,
 };

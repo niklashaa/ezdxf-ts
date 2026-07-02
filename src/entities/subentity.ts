@@ -22,7 +22,7 @@
 
 import * as factory from "./factory.js";
 import { DXFGraphic, SeqEnd } from "./dxfgfx.js";
-import { DXFEntity } from "./dxfentity.js";
+import { DXFEntity, DXFTagStorage } from "./dxfentity.js";
 import { DXFStructureError } from "../lldxf/const.js";
 import { default_copy, type CopyStrategy } from "./copy.js";
 import type { DrawingLike } from "./factory.js";
@@ -244,8 +244,15 @@ function entity_linker(): (entity: DXFEntity) => boolean {
         throw new DXFStructureError(`Expected DXF entity ${dxftype} or SEQEND`);
       }
     } else if (dxftype in LINKED_ENTITIES) {
+      // PORT: interim — INSERT loads as DXFTagStorage until phase 5; its
+      // namespace has no attribs_follow definition, so read raw code 66
+      // from the stored tags instead (same flag upstream reads via DXFAttr).
+      const attribsFollow =
+        entity instanceof DXFTagStorage
+          ? Number(entity.getFirstTagValue(66, 0) ?? 0)
+          : (entity.dxf.get("attribs_follow", 0) as number);
       // Only INSERT and POLYLINE have a linked entities structure:
-      if (dxftype === "INSERT" && !entity.dxf.get("attribs_follow", 0)) {
+      if (dxftype === "INSERT" && !attribsFollow) {
         // INSERT must not have following ATTRIBS:
         //
         //   INSERT with no ATTRIBS, attribs_follow == 0
