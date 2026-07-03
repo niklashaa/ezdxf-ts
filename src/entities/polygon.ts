@@ -8,8 +8,6 @@
 // ============================================================================
 // PORT NOTES
 // ----------------------------------------------------------------------------
-// * `triangulate` / `render_pattern_lines` depend on the not-yet ported
-//   `ezdxf.path` / `ezdxf.render.hatching` modules; they throw a PORT error.
 // * `bgcolor` is a Python read/write/del property; ported as `getBgcolor` /
 //   `setBgcolor` / `delBgcolor` since a JS accessor cannot signal the deleter.
 // * `$MEASUREMENT` header access — `doc` is typed `DrawingLike` (no header
@@ -55,6 +53,27 @@ const PATTERN_DEFINITION_LINE_CODES: ReadonlySet<number> = new Set([
 // PORT: a doc that exposes the HEADER section (for the $MEASUREMENT lookup).
 interface DocWithHeader {
   header: { get(name: string, def?: unknown): unknown };
+}
+
+// PORT: hatch-pattern rendering and triangulation are implemented in
+// ./polygonRender.js, which transitively imports `path/converter` (and thus
+// every entity). Importing that from this core, early-initialized module would
+// reorder ESM module initialization and break unrelated lldxf init, so the
+// implementations are injected here instead. ./polygonRender.js is loaded last
+// by ./index.js, after all entities and the lldxf/path modules are ready.
+export interface PolygonRenderImpls {
+  triangulate(
+    polygon: DXFPolygon,
+    maxSagitta: number,
+    minSegments: number,
+  ): IterableIterator<readonly Vec3[]>;
+  renderPatternLines(
+    polygon: DXFPolygon,
+  ): IterableIterator<readonly [Vec3, Vec3]>;
+}
+let polygonRenderImpls: PolygonRenderImpls | undefined;
+export function _registerPolygonRender(impls: PolygonRenderImpls): void {
+  polygonRenderImpls = impls;
 }
 
 /** Base class for the HATCH and the MPOLYGON entity. */
@@ -408,26 +427,33 @@ export abstract class DXFPolygon extends DXFGraphic {
   }
 
   /**
-   * Triangulate the HATCH/MPOLYGON in OCS coordinates.
+   * Triangulate the HATCH/MPOLYGON in OCS coordinates, elevation and offset is
+   * applied to all vertices.
    *
-   * PORT: requires the not-yet ported `ezdxf.path` module (phase 5).
+   * @param maxSagitta maximum distance from the center of the curve to the
+   *   center of the line segment between two approximation points to determine
+   *   if a segment should be subdivided.
+   * @param minSegments minimum segment count per Bézier curve
    */
-  triangulate(
-    _maxSagitta: number,
-    _minSegments = 16,
+  *triangulate(
+    maxSagitta: number,
+    minSegments = 16,
   ): IterableIterator<readonly Vec3[]> {
-    throw new Error("PORT: DXFPolygon.triangulate needs ezdxf.path (phase 5)");
+    // Implementation injected by ./polygonRender.js; see _registerPolygonRender.
+    if (polygonRenderImpls === undefined) {
+      throw new Error(
+        "PORT: DXFPolygon.triangulate needs the entities/polygonRender wiring",
+      );
+    }
+    yield* polygonRenderImpls.triangulate(this, maxSagitta, minSegments);
   }
 
-  /**
-   * Yields the pattern lines in WCS coordinates.
-   *
-   * PORT: requires the not-yet ported `ezdxf.render.hatching` module (phase 5).
-   */
-  renderPatternLines(): IterableIterator<readonly [Vec3, Vec3]> {
-    throw new Error(
-      "PORT: DXFPolygon.renderPatternLines needs ezdxf.render.hatching (phase 5)",
-    );
+  /** Yields the pattern lines in WCS coordinates. */
+  *renderPatternLines(): IterableIterator<readonly [Vec3, Vec3]> {
+    // Implementation injected by ./polygonRender.js; see _registerPolygonRender.
+    if (polygonRenderImpls !== undefined) {
+      yield* polygonRenderImpls.renderPatternLines(this);
+    }
   }
 
   abstract setSolidFill(color?: number, style?: number, rgb?: RGB | null): void;

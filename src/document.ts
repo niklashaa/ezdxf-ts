@@ -20,15 +20,13 @@
 // for parity with the upstream export path and is what `writeText` builds on.
 // `saveas` / `save` (filesystem writers) throw a PORT error — use `writeText`.
 //
-// PORT NOTES — deferred surface (phase 5/6)
+// PORT NOTES — browser-limited surface
 // ----------------------------------------------------------------------------
-//   * `create_all_arrow_blocks` / `acquire_arrow` need `ezdxf.render.arrows`.
-//   * `page_setup` needs `ezdxf.tools.standards.PAGE_SIZES`.
-//   * `add_image_def` / `set_raster_variables` / `set_wipeout_variables` /
-//     `add_underlay_def` reach the phase-5 OBJECTS-section stubs.
-//   * `audit` / `validate` need the real `Auditor` (phase 6).
-//   * `info` needs `ezdxf.units.unit_name` + ACADProxyEntity/OLE2Frame (phase 5).
-// These throw `Error("PORT: ... phase N")`.
+//   * `save` / `saveas` (filesystem writers) throw a PORT error — the browser
+//     has no filesystem; use `writeText()` (ASCII) / `writeBinary()` (binary) /
+//     `encode()` instead.
+//   * Binary DXF for legacy codepages (cp1252 …) is unsupported (CONVENTIONS.md);
+//     `write(stream, "bin")` uses UTF-8, correct for R2007+ documents.
 // ============================================================================
 
 import * as ezdxf from "./options.js";
@@ -61,8 +59,11 @@ import { asciiTagsLoader, tagCompiler } from "./lldxf/tagger.js";
 import {
   AbstractTagWriter,
   TagWriter,
+  BinaryTagWriter,
   StringWriter,
+  BytesWriter,
   type TextWriter,
+  type BinaryWriter,
 } from "./lldxf/tagwriter.js";
 import { EntityQuery } from "./query.js";
 import { DimensionRenderer } from "./render/dimension.js";
@@ -87,6 +88,10 @@ import type {
   ViewportTable,
   BlockRecordTable,
 } from "./sections/table.js";
+// PORT: PAGE_SIZES imported from the pure-data module (zero imports) rather than
+// tools/standards.js (which pulls render/arrows etc.) to keep document.ts's
+// init graph free of avoidable edges.
+import { PAGE_SIZES } from "./tools/_standardsData.js";
 import { START_HANDLE } from "./tools/handle.js";
 import { guid } from "./tools/utils.js";
 import { tocodepage, toencoding } from "./tools/codepage.js";
@@ -543,11 +548,18 @@ export class Drawing {
   }
 
   /**
-   * PORT: needs `ezdxf.render.arrows` (phase 5). Only reached when upgrading
-   * DXF R12/13/14 → R2000.
+   * For upgrading DXF R12/13/14 files to R2000, it is necessary to create all
+   * used arrow blocks before saving the DXF file, else `$HANDSEED` is not the
+   * next available handle, which is a problem for AutoCAD.
+   *
+   * Create all known AutoCAD arrows to be on the safe side, because references
+   * to arrow blocks can be in DIMSTYLE, DIMENSION override, LEADER override and
+   * maybe other locations.
    */
   createAllArrowBlocks(): void {
-    throw new Error("PORT: needs render.arrows, phase 5");
+    for (const arrowName of ARROWS.acadArrows) {
+      ARROWS.createBlock(this.blocks as never, arrowName);
+    }
   }
 
   private _createRequiredBlockRecords(): void {
@@ -589,10 +601,12 @@ export class Drawing {
   }
 
   /**
-   * Write the drawing as ASCII DXF into a text stream (`TextWriter`). Binary
-   * DXF output is deferred (phase 6).
+   * Write drawing as ASCII DXF to a text stream (`TextWriter`) or as binary DXF
+   * to a binary stream (`BinaryWriter`). Use `fmt = "asc"` for ASCII DXF
+   * (default) or `fmt = "bin"` for binary DXF; the stream kind must match the
+   * requested format.
    */
-  write(stream: TextWriter, fmt = "asc"): void {
+  write(stream: TextWriter | BinaryWriter, fmt = "asc"): void {
     // These changes may alter the document content and have to be done before
     // the export and the update of internal structures.
     this.commitPendingChanges();
@@ -609,14 +623,33 @@ export class Drawing {
     }
 
     this.updateAll();
+    let tagwriter: AbstractTagWriter;
     if (fmt.startsWith("asc")) {
-      const tagwriter = new TagWriter(stream, dxfversion, handles);
-      this.exportSections(tagwriter);
+      tagwriter = new TagWriter(stream as TextWriter, dxfversion, handles);
     } else if (fmt.startsWith("bin")) {
-      throw new Error("PORT: binary DXF output, phase 6");
+      const binaryWriter = new BinaryTagWriter(
+        stream as BinaryWriter,
+        dxfversion,
+        handles,
+        this.outputEncoding,
+      );
+      binaryWriter.writeSignature();
+      tagwriter = binaryWriter;
     } else {
       throw new RangeError(`Unknown output format: '${fmt}'.`);
     }
+    this.exportSections(tagwriter);
+  }
+
+  /**
+   * Write the drawing as binary DXF and return it as a `Uint8Array`.
+   * (PORT: binary counterpart of {@link writeText}, replacing
+   * `write(binary_stream, "bin")`.)
+   */
+  writeBinary(fmt = "bin"): Uint8Array {
+    const stream = new BytesWriter();
+    this.write(stream, fmt);
+    return stream.getValue();
   }
 
   /** Returns DXF document as base64 encoded binary data (as a base64 string). */
@@ -920,9 +953,49 @@ export class Drawing {
     return this.layouts.new(name, dxfattribs);
   }
 
-  /** PORT: needs `ezdxf.tools.standards.PAGE_SIZES` (phase 5). */
-  pageSetup(_name = "Layout1", _fmt = "ISO A3", _landscape = true): never {
-    throw new Error("PORT: needs tools.standards PAGE_SIZES, phase 5");
+  /**
+   * Creates a new paperspace layout if `name` does not exist or resets the
+   * existing layout. This method requires DXF R2000 or newer. The paper format
+   * name `fmt` defines one of the standard paper sizes (see `PAGE_SIZES`),
+   * measured in landscape orientation.
+   *
+   * The layout uses the associated units of the paper format as drawing units,
+   * has no margins or offset defined and the scale of the paperspace layout is
+   * 1:1.
+   *
+   * @param name paperspace layout name
+   * @param fmt paper format
+   * @param landscape `true` for landscape orientation, `false` for portrait
+   */
+  pageSetup(name = "Layout1", fmt = "ISO A3", landscape = true): Paperspace {
+    if (this.acadRelease === "R12") {
+      throw new DXFVersionError("method call no supported for DXF R12");
+    }
+    const size = PAGE_SIZES[fmt];
+    if (size === undefined) {
+      throw new RangeError(`unknown paper format: ${fmt}`);
+    }
+    const [units] = size;
+    let [, width, height] = size;
+    if (!landscape) {
+      [width, height] = [height, width];
+    }
+    let psp: Paperspace;
+    try {
+      psp = this.paperspace(name);
+    } catch (err) {
+      if (err instanceof DXFKeyError) {
+        psp = this.newLayout(name);
+      } else {
+        throw err;
+      }
+    }
+    psp.pageSetup({
+      size: [width, height],
+      margins: [0, 0, 0, 0],
+      units,
+    });
+    return psp;
   }
 
   /**

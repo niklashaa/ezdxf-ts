@@ -6,11 +6,14 @@ completes, sweep this file and port what it unblocked.
 
 ## Whole upstream test files not yet ported
 
-| upstream (tests/) | blocked by | unblocks in |
-|---|---|---|
-| test_02.../test_216_dimlines_R12.py | ezdxf.tools.standards (`setup="all"`) | phase 5 (standards) |
-| test_02.../test_217_dimlines_R2000.py | ezdxf.tools.standards (`setup="all"`) | phase 5 (standards) |
-| test_07.../test_715_issue_747_explode_3d_dim.py | ezdxf.tools.standards (`setup=True`) | phase 5 (standards) |
+None outstanding for the reasons tracked here. The three files formerly listed
+as blocked on `ezdxf.tools.standards` are now ported:
+- `test_02.../test_216_dimlines_R12.py` → `tests/render/216_dimlines_R12.test.ts`
+- `test_02.../test_217_dimlines_R2000.py` → `tests/render/217_dimlines_R2000.test.ts`
+- `test_07.../test_715_issue_747_explode_3d_dim.py` → `tests/render/715_issue_747_explode_3d_dim.test.ts`
+
+Upstream modules that are **deliberately** not ported (Qt GUIs, foreign-runtime
+drawing backends, CLI, C-accel, …) are catalogued in `docs/SKIPPED.md`, not here.
 
 `test_08_addons/test_801_r12spline.py` is now ported → `tests/render/801_r12spline.test.ts`
 (module `src/render/r12spline.ts`).
@@ -20,22 +23,14 @@ completes, sweep this file and port what it unblocked.
 `tests/document/424_audit.test.ts` and `test_02.../test_246_spline_audit.py`
 uses the real `Auditor` (module `src/audit.ts`, phase 6).
 
-## The `ezdxf.tools.standards` (setup) gap — phase 5, not yet ported
+## The `ezdxf.tools.standards` (setup) gap — RESOLVED
 
-`src/filemanagement.ts` still throws for `setup=True`/`setup="all"` because
-`ezdxf/tools/standards.py` (~4000 lines: standard linetypes, text styles, the
-`EZDXF` / `EZ_RADIUS` / `EZ_CURVED` DIMSTYLEs and their arrow blocks) is not
-ported. This is the single blocker for the three dimline test files above and
-for these skipped blocks inside already-ported files:
-- tests/render/704_render_linear_dimension.test.ts — 3 tolerance/limits cases
-- tests/render/704a_render_measurement_text.test.ts — 4 cases
-- tests/render/704c_render_ordinate_dimension.test.ts — setup case
-- tests/render/701_arrows.test.ts, 712_render_curved_dimension.test.ts — setup cases
-- tests/entities/138_setup_visual_styles.test.ts — setup case
-
-The `add_*_dim` graphics-factory family (`src/graphicsfactory.ts`) IS implemented
-and unit-verified against a no-setup document (dimstyle falls back to
-"Standard"); only the setup-provided DIMSTYLE oracles are gated.
+`ezdxf/tools/standards.py` is ported (`src/tools/standards.ts`), and
+`src/filemanagement.ts` `new({setup})` wires `setupDrawing`. The former blocker
+is gone; the previously-gated blocks are now un-skipped (verified 2026-07-03,
+zero remaining skips in each): tests/render/704_render_linear_dimension,
+704a_render_measurement_text, 704c_render_ordinate_dimension, 701_arrows,
+712_render_curved_dimension, and tests/entities/138_setup_visual_styles.
 
 ## Skipped blocks inside ported test files — grouped by blocker (current)
 
@@ -253,7 +248,11 @@ New skips introduced (upstream tests that hit phase-5 gaps, not xref gaps):
   `dimldrblk` override into XDATA via the DIMENSION `OverrideMixin`, which the
   phase-5 LEADER port does not mix in (see `src/entities/leader.ts` PORT NOTES).
 - 535 `attdef with embedded mtext entity` (1): `AttDef.setMtext` is a phase-5 stub.
-- 535 `TestLoadPaperspaceViewport` (3): needs `doc.pageSetup`, a phase-5 stub.
+- 535 `TestLoadPaperspaceViewport` (3): `doc.pageSetup` now exists (document.ts),
+  so the stated blocker is gone; the block stays skipped because its fixture also
+  needs `xref.loadPaperspace` + a SUN object + viewport clipping/ucs/visual-style
+  handle wiring — an xref-load surface, not page_setup coverage (page_setup itself
+  is covered by tests/document/document_export_methods.test.ts).
 
 ## Ported-but-untested code (needs coverage when consumers land)
 

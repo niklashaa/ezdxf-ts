@@ -12,7 +12,7 @@
 // * `VirtualLayout` has no DXF document. Upstream passes `None` as `doc`;
 //   the structural `DrawingLike` field is set to `null` (cast) and never read,
 //   because VirtualLayout overrides `new_entity` / `add_entity` / `dxfversion`.
-// * `entities_in_redraw_order` needs `ezdxf.reorder` (phase 6) → throws PORT.
+// * `entities_in_redraw_order` delegates to `reorder.ts`.
 
 import * as factory from "../entities/factory.js";
 import { isGraphicEntity, DXFEntity } from "../entities/index.js";
@@ -33,6 +33,7 @@ import { groupby, type KeyFunc } from "../groupby.js";
 import { EntityDB, EntitySpace } from "../entitydb.js";
 import { CreatorInterface, type DrawingLike } from "../graphicsfactory.js";
 import { _setVirtualLayout } from "../render/arrows.js";
+import * as reorder from "../reorder.js";
 
 export const SUPPORTED_FOREIGN_ENTITY_TYPES: ReadonlySet<string> = new Set([
   "ARC",
@@ -377,11 +378,19 @@ export class BaseLayout extends AbstractLayout {
   /**
    * Yields all entities from layout in ascending redraw order or descending
    * redraw order if `reverse` is `true`.
-   *
-   * PORT: needs `ezdxf.reorder` (phase 6).
    */
-  entitiesInRedrawOrder(_reverse = false): Iterable<DXFGraphic> {
-    throw new Error("PORT: needs reorder, phase 6");
+  entitiesInRedrawOrder(reverse = false): Iterable<DXFGraphic> {
+    const redrawOrder = this.getRedrawOrder();
+    if (reverse) {
+      return reorder.descending(
+        this.entitySpace as unknown as Iterable<DXFGraphic>,
+        redrawOrder,
+      );
+    }
+    return reorder.ascending(
+      this.entitySpace as unknown as Iterable<DXFGraphic>,
+      redrawOrder,
+    );
   }
 }
 

@@ -392,8 +392,6 @@ export class ConstructionArc {
    * @param ucs place arc in 3D space by `UCS` object
    * @param dxfattribs additional DXF attributes for the ARC entity
    */
-  // PORT: entities/layouts not ported yet — signature preserved, tests for this
-  // method are skipped (need ezdxf.new / modelspace).
   addToLayout(layout: any, ucs: UCS | null = null, dxfattribs?: any): any {
     const arc = layout.addArc({
       center: this.center,

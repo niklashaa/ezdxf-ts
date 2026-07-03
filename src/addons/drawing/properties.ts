@@ -489,6 +489,11 @@ export class RenderContext {
   }
 
   private static _loadPlotStyleTable(filename: string | CTB): CTB {
+    // PORT: upstream resolves the CTB path via
+    // filemanagement.find_support_file(...) before acadctb.load(). There is no
+    // filesystem support directory in the port, so a missing/unresolvable file
+    // is treated as "not found" — acadctb.load() throws and we fall back to the
+    // default plot-style table, mirroring upstream's IOError fallback.
     let ctb: CTB;
     if (typeof filename === "string") {
       try {

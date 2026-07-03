@@ -3,6 +3,7 @@ import { describe, it, expect } from "vitest";
 import { Vec3 } from "../../src/math/vector.js";
 import { ConstructionEllipse, angleToParam } from "../../src/math/ellipse.js";
 import { isClose } from "../../src/python.js";
+import { new as newDoc } from "../../src/filemanagement.js";
 
 const TAU = 2.0 * Math.PI;
 const radians = (deg: number): number => (deg * Math.PI) / 180.0;
@@ -316,5 +317,32 @@ describe("ConstructionEllipse", () => {
     const e = new ConstructionEllipse([0, 0, 0], [3, 0], undefined, 0.25);
     expect([...e.flattening(0.1)].length).toBe(13);
     expect([...e.flattening(0.01)].length).toBe(37);
+  });
+
+  // PORT: no upstream test exists for ConstructionEllipse.add_to_layout;
+  // hand-written to exercise the ported `addToLayout`.
+  it("add to layout creates an ELLIPSE entity in the layout", () => {
+    const msp = newDoc().modelspace();
+    // (center, majorAxis, extrusion, ratio, startParam, endParam)
+    const e = new ConstructionEllipse([1, 2, 0], [3, 0], [0, 0, 1], 0.5, 0, Math.PI);
+    const ellipse = e.addToLayout(msp);
+    expect(ellipse.dxftype()).toBe("ELLIPSE");
+    expect(msp.has(ellipse)).toBe(true);
+    const center = new Vec3(ellipse.dxf.get("center") as Vec3);
+    const major = new Vec3(ellipse.dxf.get("major_axis") as Vec3);
+    expect(center.isclose([1, 2, 0])).toBe(true);
+    expect(major.isclose([3, 0, 0])).toBe(true);
+    expect(ellipse.dxf.get("ratio")).toBeCloseTo(0.5);
+    expect(ellipse.dxf.get("start_param")).toBeCloseTo(0);
+    expect(ellipse.dxf.get("end_param")).toBeCloseTo(Math.PI);
+  });
+
+  // PORT: add_to_layout swaps axis when ratio > 1 (via dxfattribs()), so the
+  // stored ratio is always in (0, 1].
+  it("add to layout swaps axis when ratio exceeds 1", () => {
+    const msp = newDoc().modelspace();
+    const e = new ConstructionEllipse([0, 0, 0], [2, 0], [0, 0, 1], 2.0);
+    const ellipse = e.addToLayout(msp);
+    expect(ellipse.dxf.get("ratio") as number).toBeLessThanOrEqual(1.0);
   });
 });

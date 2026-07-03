@@ -16,9 +16,8 @@
 // * `transform`/`_transform` keep the polymorphic `this` return type instead of
 //   upstream's concrete `Circle` so `Arc` (subclass) stays type-compatible; the
 //   runtime behavior (returns self) is identical.
-// * `to_ellipse`/`to_spline` need layout conversion helpers (Ellipse.from_arc /
-//   Spline.from_arc, get_layout, replace/add_entity) that are phase-5 modules —
-//   they throw a `PORT` Error until then.
+// * `to_ellipse`/`to_spline` build the target via `Ellipse.fromArc` /
+//   `Spline.fromArc` and add or replace it in the source layout.
 // ============================================================================
 
 import { isNotNullVector } from "../lldxf/validator.js";
@@ -53,6 +52,7 @@ import {
   replaceEntity,
 } from "./dxfgfx.js";
 import { Ellipse } from "./ellipse.js";
+import type { Spline } from "./spline.js";
 import type { DXFNamespace } from "./dxfns.js";
 import type { AbstractTagWriter } from "../lldxf/tagwriter.js";
 import * as factory from "./factory.js";
@@ -229,10 +229,28 @@ export class Circle extends DXFGraphic {
   /**
    * Convert the CIRCLE/ARC entity to a Spline entity.
    *
-   * PORT: needs layout conversion helpers, phase 5.
+   * Adds the new SPLINE entity to the entity database and to the same layout as
+   * the source entity.
+   *
+   * @param replace replace (delete) source entity by SPLINE entity if `true`
    */
-  toSpline(_replace = true): never {
-    throw new Error("PORT: needs layout conversion helpers, phase 5");
+  toSpline(replace = true): Spline {
+    const layout = this.getLayout();
+    if (layout === null) {
+      throw new DXFValueError("valid layout required");
+    }
+    // PORT: a static `import { Spline }` here creates a circle→spline→dxfgfx
+    // init cycle ("Class extends value undefined"); circle.ts is a core entity
+    // loaded before spline.ts. Resolve the registered SPLINE class at call time
+    // via the factory instead, keeping `Spline.fromArc` the single source.
+    const SplineClass = factory.cls("SPLINE") as unknown as typeof Spline;
+    const spline = SplineClass.fromArc(this);
+    if (replace) {
+      replaceEntity(this, spline, layout);
+    } else {
+      addEntity(spline, layout);
+    }
+    return spline;
   }
 }
 

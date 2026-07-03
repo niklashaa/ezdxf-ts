@@ -9,8 +9,8 @@
 // The browser has no filesystem, so the disk-based loaders (`readfile`,
 // `readzip`, `dxf_file_info`) are replaced by the string-based `read(text)` /
 // `readBinary(bytes)`. `readfile` is kept as a PORT stub pointing at `read`.
-// `setup=true` (default styles/linetypes) needs `ezdxf.tools.standards`
-// (phase 5) and throws.
+// `setup=true` (default styles/linetypes) calls `setupDrawing` from
+// `tools/standards.ts`.
 
 import { DXF2013 } from "./lldxf/const.js";
 import { Drawing, decodeBase64 } from "./document.js";

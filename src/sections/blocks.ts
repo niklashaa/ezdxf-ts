@@ -198,9 +198,7 @@ export class BlocksSection {
       } catch (err) {
         if (err instanceof DXFTableEntryError) {
           // Special case DXF R12 - has no BLOCK_RECORD table
-          blockRecord = blockRecords.new(block.dxf.name as string, {
-            dxfattribs: { scale: 0 },
-          });
+          blockRecord = blockRecords.new(block.dxf.name as string, { scale: 0 });
         } else if (err instanceof DXFTypeError) {
           throw new DXFStructureError(
             `Invalid or missing name of BLOCK #${block.dxf.handle}`,

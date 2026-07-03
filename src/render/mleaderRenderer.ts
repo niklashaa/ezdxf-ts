@@ -123,7 +123,7 @@ const UNDERLINE_DISTANCE_FACTOR = 0.2;
 
 export class ConnectionTypeError extends DXFError {}
 
-const OVERRIDE_FLAG: Record<string, number> = {
+export const OVERRIDE_FLAG: Record<string, number> = {
   leader_type: 1 << 0,
   leader_line_color: 1 << 1,
   leader_linetype_handle: 1 << 2,

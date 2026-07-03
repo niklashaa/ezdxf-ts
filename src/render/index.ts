@@ -13,6 +13,7 @@ export {
 } from "./curves.js";
 export * from "./mesh.js";
 export * from "./forms.js";
+export * as hatching from "./hatching.js";
 export * from "./linetypes.js";
 export { DimensionRenderer } from "./dimension.js";
 export {

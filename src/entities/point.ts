@@ -8,8 +8,7 @@
 // PORT NOTES
 // ----------------------------------------------------------------------------
 // * `load_dxf_attribs` bypasses `DXFGraphic.loadDxfAttribs` (see line.ts).
-// * `virtual_entities` needs `ezdxf.render.point`, a phase-5 module; it throws
-//   `Error("PORT: needs render.point, phase 5")` per docs/PLAN_ENTITIES.md.
+// * `virtual_entities` delegates to `render/point.ts` (`virtualEntities`).
 // * Point styling is a global $PDMODE/$PDSIZE header setting — see the upstream
 //   module docstring for the styling table.
 // ============================================================================

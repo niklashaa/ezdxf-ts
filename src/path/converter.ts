@@ -46,6 +46,7 @@ import {
   ArcEdge,
   EllipseEdge,
   SplineEdge,
+  _setBoundaryPathToPath,
   type AbstractBoundaryPath,
 } from "../entities/boundaryPaths.js";
 import { Path } from "./path.js";
@@ -326,6 +327,11 @@ export function fromHatchBoundaryPath(
   p.userData = BoundaryPathState.fromFlags(boundary.path_type_flags);
   return p;
 }
+
+// PORT: inject the path converter into `boundaryPaths.ts` so its
+// `flattenToPolylinePath` can use it without a static (cyclic) import. See the
+// note in boundaryPaths.ts.
+_setBoundaryPathToPath(fromHatchBoundaryPath);
 
 /** Returns a Path object from a Hatch polyline path. */
 export function fromHatchPolylinePath(

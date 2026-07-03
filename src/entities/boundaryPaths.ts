@@ -12,8 +12,8 @@
 // ----------------------------------------------------------------------------
 // * `EDGE_TYPE`/`type` — upstream keeps a deprecated `EDGE_TYPE` string plus the
 //   `type` enum; only `type` is ported (the string alias is unused by tests).
-// * `edge_to_polyline_paths` / `flatten_to_polyline_path` rely on the not-yet
-//   ported `ezdxf.path` module; they throw a PORT error until phase 5 lands.
+// * `edge_to_polyline_paths` / `flatten_to_polyline_path` use the `path` module
+//   (`fromHatchBoundaryPath` + `Path.flattening`).
 // * `del tags[a:b]` → `Array.prototype.splice` on the Tags subclass.
 // ============================================================================
 
@@ -31,9 +31,11 @@ import {
   angleToParam,
   paramToAngle,
   Z_AXIS,
+  OCS,
 } from "../math/index.js";
 import type { UVec } from "../math/index.js";
 import type { OCSTransform } from "../math/index.js";
+import type { Path } from "../path/path.js";
 import {
   DXFValueError,
   DXFStructureError,
@@ -55,6 +57,24 @@ function radians(deg: number): number {
   return (deg * Math.PI) / 180;
 }
 const TAU = Math.PI * 2;
+
+// PORT: upstream `flatten_to_polyline_path` does a function-local
+// `import ezdxf.path` to avoid a cyclic import. `boundary_paths` is an early
+// entities module (imported by hatch.ts), so a static top-level import of
+// `path/converter.ts` — which pulls in Hatch/DXFPolygon — would initialize
+// `Hatch` before `DXFPolygon` is defined. Instead `path/converter.ts` injects
+// `fromHatchBoundaryPath` here at its own init via `_setBoundaryPathToPath`.
+type FromHatchBoundaryPathFn = (
+  boundary: AbstractBoundaryPath,
+  ocs?: OCS | null,
+  elevation?: number,
+) => Path;
+
+let _fromHatchBoundaryPath: FromHatchBoundaryPathFn | undefined;
+
+export function _setBoundaryPathToPath(fn: FromHatchBoundaryPathFn): void {
+  _fromHatchBoundaryPath = fn;
+}
 
 export enum BoundaryPathType {
   POLYLINE = 1,
@@ -338,12 +358,20 @@ export class BoundaryPaths {
   /**
    * Convert all edge paths to simple polyline paths without bulges.
    *
-   * PORT: requires the not-yet ported `ezdxf.path` module.
+   * @param distance maximum distance from the center of the curve to the
+   *   center of the line segment between two approximation points to determine
+   *   if a segment should be subdivided.
+   * @param segments minimum segment count per curve
    */
-  edgeToPolylinePaths(_distance: number, _segments = 16): void {
-    throw new Error(
-      "PORT: BoundaryPaths.edgeToPolylinePaths needs ezdxf.path (phase 5)",
-    );
+  edgeToPolylinePaths(distance: number, segments = 16): void {
+    const converted: AbstractBoundaryPath[] = [];
+    for (let path of this.paths) {
+      if (path.type === BoundaryPathType.EDGE) {
+        path = flattenToPolylinePath(path, distance, segments);
+      }
+      converted.push(path);
+    }
+    this.paths = converted;
   }
 
   /** Convert all arc edges to ellipse edges. */
@@ -566,15 +594,24 @@ function isClose(a: number, b: number, relTol = 1e-9, absTol = 0.0): boolean {
   );
 }
 
-/**
- * PORT: requires the not-yet ported `ezdxf.path` module (phase 5).
- */
 export function flattenToPolylinePath(
-  _path: AbstractBoundaryPath,
-  _distance: number,
-  _segments = 16,
+  path: AbstractBoundaryPath,
+  distance: number,
+  segments = 16,
 ): PolylinePath {
-  throw new Error("PORT: flattenToPolylinePath needs ezdxf.path (phase 5)");
+  if (_fromHatchBoundaryPath === undefined) {
+    throw new Error(
+      "path module not initialized: import 'path/converter.js' before " +
+        "flattenToPolylinePath (it registers fromHatchBoundaryPath).",
+    );
+  }
+  // keep path in original OCS!
+  const ezPath = _fromHatchBoundaryPath(path, new OCS(), 0);
+  const vertices: number[][] = [];
+  for (const v of ezPath.flattening(distance, segments)) {
+    vertices.push([v.x, v.y]);
+  }
+  return PolylinePath.fromVertices(vertices, true, path.path_type_flags);
 }
 
 export function popSourceBoundaryObjectsTags(pathTags: Tags): string[] {

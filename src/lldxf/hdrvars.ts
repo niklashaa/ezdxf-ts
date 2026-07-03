@@ -10,18 +10,22 @@ export function SingleValue(value: string | number, code = 1): DXFTag {
   return new DXFTag(code, castTagValue(code, value));
 }
 
-export function Point2D(value: readonly number[]): DXFVertex {
+export function Point2D(value: Iterable<number>): DXFVertex {
   // PORT: upstream indexes `value[0], value[1]`; a too-short sequence raises
   // Python IndexError → RangeError here (HeaderSection.__setitem__ maps it to
   // DXFValueError). JS array indexing would otherwise yield `undefined`.
-  if (value.length < 2) throw new RangeError("tuple index out of range");
-  return new DXFVertex(10, [value[0]!, value[1]!]);
+  // Materialise first so a Vec2/Vec3 (iterable but not index-subscriptable in
+  // TS, unlike upstream's subscriptable Vec) is accepted like a plain sequence.
+  const arr = Array.from(value);
+  if (arr.length < 2) throw new RangeError("tuple index out of range");
+  return new DXFVertex(10, [arr[0]!, arr[1]!]);
 }
 
-export function Point3D(value: readonly number[]): DXFVertex {
+export function Point3D(value: Iterable<number>): DXFVertex {
   // PORT: upstream indexes `value[0], value[1], value[2]`; see Point2D note.
-  if (value.length < 3) throw new RangeError("tuple index out of range");
-  return new DXFVertex(10, [value[0]!, value[1]!, value[2]!]);
+  const arr = Array.from(value);
+  if (arr.length < 3) throw new RangeError("tuple index out of range");
+  return new DXFVertex(10, [arr[0]!, arr[1]!, arr[2]!]);
 }
 
 /**

@@ -18,8 +18,8 @@
 //   list slicing (`self.vertices[pos:pos] = ...`, `del self.vertices[i]`).
 // * `__len__`→`length` getter, `__getitem__(pos)`→`at(pos)` (no slicing; the
 //   ported tests slice the plain `vertices` array or the list from `points()`).
-// * `virtual_entities` / `explode` need `render.polyline` / `explode` (phase 5)
-//   → they throw `Error("PORT: needs render/explode, phase 5")`.
+// * `virtual_entities` / `explode` delegate to `render/polyline.ts` and
+//   `explode.ts` respectively.
 // * `cast()` is invoked by `factory.new` / `factory.load` (see factory.ts) to
 //   upgrade a loaded/created POLYLINE into `Polyface` / `Polymesh`.
 // * `Polyface.from_polyline` / `Polymesh.from_polyline` read the source's live

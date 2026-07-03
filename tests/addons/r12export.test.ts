@@ -163,7 +163,7 @@ describe("r12export", () => {
     expect(doc_r12.modelspace().length).toBe(5);
   });
 
-  it.skip("export hatch pattern fill — blocked on DXFPolygon.renderPatternLines (ezdxf.render.hatching, phase 5 stub throws)", () => {
+  it("export hatch pattern fill", () => {
     const doc = newDoc();
     const msp = doc.modelspace();
     const hatch = msp.addHatch();

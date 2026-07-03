@@ -273,7 +273,7 @@ function export_pattern_fill(entity: DXFEntity, block: BlockLayout): void {
     color: entity.dxf.getDefault("color"),
   };
   for (const [start, end] of polygon.renderPatternLines()) {
-    block.addLine(start, end, { dxfattribs });
+    block.addLine(start, end, dxfattribs);
   }
 }
 
@@ -295,7 +295,7 @@ function export_solid_fill(
 
   // triangulation in OCS coordinates, including elevation and offset values:
   for (const vertices of entity.triangulate(max_sagitta, min_segments)) {
-    block.addSolid([...vertices], { dxfattribs });
+    block.addSolid([...vertices], dxfattribs);
   }
 }
 

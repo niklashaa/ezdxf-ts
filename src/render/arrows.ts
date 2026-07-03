@@ -468,6 +468,11 @@ export class _Arrows {
     this.architectural_tick,
   ]);
 
+  /** PORT: upstream `ARROWS.__acad__` — set of standard AutoCAD arrow names. */
+  get acadArrows(): ReadonlySet<string> {
+    return this._acad;
+  }
+
   private readonly _ezdxf: ReadonlySet<string> = new Set([
     this.ez_arrow,
     this.ez_arrow_blank,

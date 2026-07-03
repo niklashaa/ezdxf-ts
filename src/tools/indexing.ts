@@ -95,11 +95,19 @@ export class Index {
     return result;
   }
 
-  slicing(sliceOrStart: Slice | number, stop?: number, step?: number): number[] {
-    const s =
-      sliceOrStart instanceof Slice
-        ? sliceOrStart
-        : new Slice(sliceOrStart, stop ?? null, step ?? null);
+  // PORT: Python `slicing(*args)` builds `slice(*args)`. A single numeric arg is
+  // the *stop* (`slice(stop)`), two args are `(start, stop)`, three are
+  // `(start, stop, step)`; a `Slice` is passed through unchanged.
+  slicing(...args: [Slice] | [number] | [number, number?, number?]): number[] {
+    let s: Slice;
+    if (args[0] instanceof Slice) {
+      s = args[0];
+    } else if (args.length === 1) {
+      s = new Slice(null, args[0], null);
+    } else {
+      const [start, stop, step] = args as [number, number?, number?];
+      s = new Slice(start, stop ?? null, step ?? null);
+    }
     const [start, end, st] = s.indices(this.length);
     return range(start, end, st);
   }

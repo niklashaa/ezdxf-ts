@@ -6,9 +6,6 @@
 // - Image loading/enhancement uses PIL upstream; not ported. `draw_image_entity`
 //   never loads pixel data (loadedImage stays null), so images render as the
 //   filename placeholder / boundary outline. Not exercised by the ported tests.
-// - HATCH pattern rendering (render/hatching) is not ported; the PATTERN branch
-//   of `draw_hatch_entity` falls through to solid-fill rendering (the same path
-//   as the upstream DenseHatchingLinesError fallthrough).
 import * as bbox from "../../bboxRoot.js";
 import {
   Configuration,
@@ -69,6 +66,7 @@ import {
 } from "../../path/index.js";
 import { MeshBuilder } from "../../render/index.js";
 import { TraceBuilder } from "../../render/trace.js";
+import * as hatching from "../../render/hatching.js";
 import * as reorder from "../../reorder.js";
 import { ProxyGraphic, ProxyGraphicError } from "../../proxygraphic.js";
 import {
@@ -492,6 +490,55 @@ export class UniversalFrontend {
     }
   }
 
+  drawHatchPattern(
+    polygon: DXFPolygon,
+    paths: Path[],
+    properties: Properties,
+  ): void {
+    if (polygon.pattern === undefined || polygon.pattern.lines.length === 0) {
+      return;
+    }
+    const ocs = polygon.ocs();
+    const elevation = (polygon.dxf.elevation as Vec3).z;
+    properties.linetypePattern = [];
+    const lines: [Vec2, Vec2][] = [];
+
+    const t0 = performance.now() / 1000;
+    const maxTime = this.config.hatchingTimeout;
+
+    const timeout = (): boolean => {
+      if (performance.now() / 1000 - t0 > maxTime) {
+        // eslint-disable-next-line no-console
+        console.log(
+          `hatching timeout of ${maxTime}s reached for ${polygon.toString()} - aborting`,
+        );
+        return true;
+      }
+      return false;
+    };
+
+    for (const baseline of hatching.patternBaselines(
+      polygon,
+      this.config.minHatchLineDistance,
+      { jiggleOrigin: true },
+    )) {
+      for (const line of hatching.hatchPaths(baseline, paths, timeout)) {
+        const linePattern = baseline.patternRenderer(line.distance);
+        for (const [s, e] of linePattern.render(line.start, line.end)) {
+          if (ocs.transform) {
+            lines.push([
+              new Vec2(ocs.toWcs([s.x, s.y, elevation])),
+              new Vec2(ocs.toWcs([e.x, e.y, elevation])),
+            ]);
+          } else {
+            lines.push([s, e]);
+          }
+        }
+      }
+    }
+    this.pipeline.drawSolidLines(lines, properties);
+  }
+
   drawHatchEntity(
     entity: DXFGraphic,
     properties: Properties,
@@ -515,14 +562,26 @@ export class UniversalFrontend {
     }
 
     const polygon = entity as DXFPolygon;
-    // PORT: render/hatching pattern rendering is not ported; the PATTERN branch
-    // falls through to solid-fill rendering (DenseHatchingLinesError fallthrough).
+    let loops = opts.loops ?? null;
+    if (filling.type === Filling.PATTERN) {
+      if (loops === null) {
+        loops = hatching.hatchBoundaryPaths(polygon, true);
+      }
+      try {
+        this.drawHatchPattern(polygon, loops, properties);
+        return;
+      } catch (e) {
+        if (!(e instanceof hatching.DenseHatchingLinesError)) {
+          throw e;
+        }
+        // fallthrough to solid fill rendering
+      }
+    }
 
     // draw SOLID filling
     const ocs = polygon.ocs();
     const elevation = (entity.dxf.elevation as Vec3).z;
     let paths: Path[];
-    const loops = opts.loops ?? null;
     if (loops !== null) {
       // only MPOLYGON
       paths = loops;

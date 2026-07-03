@@ -28,13 +28,9 @@ export interface ImagePixels {
   data?: Uint8Array;
 }
 
-// index 13: 999 = image height
-const IMAGE_FLIP_MATRIX = [
-  1.0, 0.0, 0.0, 0.0,
-  0.0, -1.0, 0.0, 0.0,
-  0.0, 0.0, 1.0, 0.0,
-  0.0, 999, 0.0, 1.0,
-];
+// PORT: upstream mutates a module-level list at index 13 (image height). Here
+// `flipMatrix()` builds a fresh array instead, to avoid shared mutable state
+// across concurrent image draws (identical result).
 
 /** Image data. */
 export class ImageData {
@@ -70,8 +66,13 @@ export class ImageData {
    */
   flipMatrix(): Matrix44 {
     const [, imageHeight] = this.imageSize();
-    IMAGE_FLIP_MATRIX[13] = imageHeight;
-    return new Matrix44(IMAGE_FLIP_MATRIX);
+    // index 13: image height
+    return new Matrix44([
+      1.0, 0.0, 0.0, 0.0,
+      0.0, -1.0, 0.0, 0.0,
+      0.0, 0.0, 1.0, 0.0,
+      0.0, imageHeight, 0.0, 1.0,
+    ]);
   }
 }
 

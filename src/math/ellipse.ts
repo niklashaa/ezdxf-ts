@@ -11,6 +11,8 @@ import { arcAngleSpanRad } from "./construct.js";
 import { distancePointLine3d } from "./construct3d.js";
 import { enclosingAngles } from "./construct2d.js";
 import { isClose } from "../python.js";
+import type { Ellipse } from "../entities/ellipse.js";
+import type { BaseLayout } from "../layouts/base.js";
 
 // Upstream `__all__` is mirrored as this module's named exports.
 
@@ -529,10 +531,24 @@ export class ConstructionEllipse {
    * @param layout destination layout as `BaseLayout` object
    * @param dxfattribs additional DXF attributes for the ELLIPSE entity
    */
-  // PORT: entities/layouts not ported yet — signature preserved, tests for this
-  // method are skipped (need ezdxf.entities.Ellipse).
-  addToLayout(layout: any, dxfattribs?: any): any {
-    throw new Error("PORT: addToLayout needs ezdxf.entities (not ported yet).");
+  addToLayout(
+    layout: BaseLayout,
+    dxfattribs?: Record<string, unknown>,
+  ): Ellipse {
+    // PORT: upstream builds `Ellipse.new(dxfattribs=self.dxfattribs())` and adds
+    // it to the layout. A static `entities.Ellipse` import from `math/` would
+    // create a math→entities import cycle, so — like `ConstructionArc` — the
+    // ELLIPSE is created through the layout's `addEllipse` factory instead
+    // (`self.dxfattribs()` overrides any user attribs, matching upstream).
+    const attribs = this.dxfattribs();
+    return layout.addEllipse(
+      attribs.center as UVec,
+      attribs.major_axis as UVec,
+      attribs.ratio as number,
+      attribs.start_param as number,
+      attribs.end_param as number,
+      { ...(dxfattribs ?? {}), extrusion: attribs.extrusion },
+    ) as Ellipse;
   }
 
   /**

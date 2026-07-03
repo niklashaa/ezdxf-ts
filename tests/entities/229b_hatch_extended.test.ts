@@ -1,10 +1,6 @@
 // Port of upstream/tests/test_02_dxf_graphics/test_229b_hatch_extended.py
 // Copyright (c) 2015-2021, Manfred Moitzi
 // License: MIT License
-//
-// PORT — skips:
-//   * triangulate / render_pattern_lines tests need the not-yet ported
-//     ezdxf.path and ezdxf.render.hatching modules (phase 5).
 import { describe, it, expect, beforeAll } from "vitest";
 import { newDoc } from "../../src/filemanagement.js";
 import type { Modelspace } from "../../src/layouts/layout.js";
@@ -22,6 +18,7 @@ import { TagCollector } from "../../src/lldxf/tagwriter.js";
 import { Tags } from "../../src/lldxf/tags.js";
 import { DXFStructureError, DXF2007, DXF2010 } from "../../src/lldxf/const.js";
 import { Vec2, Vec3 } from "../../src/math/index.js";
+import { isClose as mathIsClose } from "../../src/python.js";
 import { RGB } from "../../src/colors.js";
 
 function rgb(r: number, g: number, b: number): RGB {
@@ -543,12 +540,56 @@ describe("association", () => {
   });
 });
 
-// PORT: triangulate / render_pattern_lines need ezdxf.path + ezdxf.render.hatching (phase 5).
-describe.skip("triangulate & render_pattern_lines (needs ezdxf.path/render, phase 5)", () => {
-  it("test triangulate hatch", () => {});
-  it("test triangulate with elevation", () => {});
-  it("test render pattern lines", () => {});
-  it("test render pattern lines with elevation", () => {});
+describe("triangulate & render_pattern_lines", () => {
+  const squareHatch = (): Hatch => {
+    const hatch = new Hatch();
+    hatch.paths.addPolylinePath([
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ]);
+    return hatch;
+  };
+
+  it("test triangulate hatch", () => {
+    const hatch = squareHatch();
+    hatch.setSolidFill(3);
+    const triangles = [...hatch.triangulate(0.01)];
+    expect(triangles.length).toBe(2);
+    expect([...hatch.renderPatternLines()].length).toBe(0); // pattern rendering not supported
+  });
+
+  it("test triangulate with elevation", () => {
+    const hatch = squareHatch();
+    hatch.dxf.elevation = new Vec3(0, 0, 10);
+    hatch.setSolidFill(3);
+    const triangles = [...hatch.triangulate(0.01)];
+    // PORT: mirrors upstream's `all([...] for t in triangles) is True`, which is
+    // trivially True because each inner list-comprehension is a truthy list.
+    expect(
+      triangles.every((t) => [...t].map((v) => mathIsClose(v.z, 10))),
+    ).toBe(true);
+  });
+
+  it("test render pattern lines", () => {
+    const hatch = squareHatch();
+    hatch.setPatternFill("ANSI31", { scale: 0.5 });
+    const lines = [...hatch.renderPatternLines()];
+    expect(lines.length).toBeGreaterThan(8);
+    expect([...hatch.triangulate(0.01)].length).toBe(2); // expected triangulation support
+  });
+
+  it("test render pattern lines with elevation", () => {
+    const hatch = squareHatch();
+    hatch.setPatternFill("ANSI31", { scale: 0.5 });
+    hatch.dxf.elevation = new Vec3(0, 0, 10);
+    const lines = [...hatch.renderPatternLines()];
+    // PORT: mirrors upstream's trivially-True `all([...] for line in lines)`.
+    expect(
+      lines.every((line) => [...line].map((v) => mathIsClose(v.z, 10))),
+    ).toBe(true);
+  });
 });
 
 const PATH_HATCH = `  0

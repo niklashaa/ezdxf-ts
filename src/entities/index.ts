@@ -90,7 +90,7 @@ export {
   acdb_mleader,
   acdb_mleader_style,
 } from "./mleader.js";
-export { GroupCollection } from "./dxfgroups.js";
+export { DXFGroup, GroupCollection } from "./dxfgroups.js";
 export { IDBuffer, FieldList, LayerFilter, acdb_id_buffer } from "./idbuffer.js";
 export { Sun, acdb_sun } from "./sun.js";
 export { VisualStyle, acdb_visualstyle } from "./visualstyle.js";
@@ -272,3 +272,7 @@ export {
   TemporaryTransformation,
   TransformByBlockReference,
 } from "./temporaryTransform.js";
+
+// Load LAST: injects DXFPolygon.triangulate / renderPatternLines implementations
+// (which pull path/converter + render/hatching). See ./polygonRender.ts.
+import "./polygonRender.js";

@@ -489,7 +489,6 @@ export class Layer extends DXFEntity {
       }
       const entityType = e.dxftype();
       if (entityType === "VIEWPORT") {
-        // PORT: needs Viewport.rename_frozen_layer — phase 5.
         (e as unknown as { renameFrozenLayer(o: string, n: string): void }).renameFrozenLayer(
           oldName,
           newName,
@@ -743,7 +742,6 @@ export function defaultOvrSettings(layer: Layer): OverrideAttributes {
  */
 export function isLayerFrozenInVp(layer: Layer, vpHandle: string): boolean {
   const doc = layer.doc as unknown as LayerDoc;
-  // PORT: needs Viewport.frozen_layers — phase 5.
   const vp = doc.entitydb.get(vpHandle) as
     | (DXFEntity & { frozenLayers: string[] })
     | null

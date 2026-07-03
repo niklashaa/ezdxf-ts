@@ -198,8 +198,7 @@ function addEdgePath(paths: BoundaryPaths): void {
   path.addLine([0, 1], [0, 0]);
 }
 
-// PORT: edge_to_polyline_paths needs the not-yet ported ezdxf.path module (phase 5).
-it.skip("test edge to polyline paths (needs ezdxf.path, phase 5)", () => {
+it("test edge to polyline paths", () => {
   const paths = new BoundaryPaths();
   addEdgePath(paths);
   paths.edgeToPolylinePaths(0.1);

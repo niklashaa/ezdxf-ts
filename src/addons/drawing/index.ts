@@ -10,8 +10,7 @@
 // - Foreign-runtime backends are NOT ported: matplotlib.py, pyqt.py,
 //   pymupdf.py, qtviewer.py (Matplotlib/Qt/MuPDF), and the hpgl2 output backend
 //   (hpgl2.py — owned by the hpgl2 addon).
-// - Image rendering (PIL) and HATCH pattern rendering (render/hatching) are
-//   deferred; see notes in frontend.ts / pipeline.ts.
+// - Image rendering (PIL) is deferred; see notes in frontend.ts / pipeline.ts.
 export { Frontend, UniversalFrontend } from "./frontend.js";
 export {
   Properties,

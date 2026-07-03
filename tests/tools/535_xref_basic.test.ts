@@ -1109,9 +1109,12 @@ describe("TestLoadPaperspaceLayout", () => {
   });
 });
 
-// PORT: `page_setup()` is a phase-5 stub (`doc.pageSetup` throws) — the whole
-// paperspace-viewport fixture cannot be built. Un-skip once page_setup lands.
-describe.skip("TestLoadPaperspaceViewport (needs doc.pageSetup, phase 5 stub)", () => {
+// PORT: `doc.pageSetup` now exists (document.ts), so the page-setup fixture is
+// buildable; the bodies remain unported because the fixture also needs
+// `xref.loadPaperspace` + a SUN object + viewport clipping/ucs/visual-style
+// handles wired through xref — an xref-load surface, not page_setup coverage
+// (page_setup itself is covered by tests/document/document_export_methods.test.ts).
+describe.skip("TestLoadPaperspaceViewport (needs xref.loadPaperspace fixture wiring)", () => {
   it("loaded viewport attributes", () => {});
   it("loaded clipping entity", () => {});
   it("loaded sun", () => {});

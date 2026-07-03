@@ -50,3 +50,67 @@ export function pyMod(a: number, b: number): number {
 export function pyFloorDiv(a: number, b: number): number {
   return Math.floor(a / b);
 }
+
+/**
+ * Python's divmod(a, b) for floats: returns [a // b, a % b]. Replicates
+ * CPython's `float_divmod` exactly (remainder via `fmod` with a sign
+ * correction, quotient snapped to the nearest integer) — a plain
+ * `floor(a / b)` can differ from CPython by one ULP in the remainder, which
+ * flips boundary comparisons in pattern rendering.
+ */
+export function divmod(a: number, b: number): [number, number] {
+  let mod = a % b; // JS `%` == C `fmod`: remainder takes the sign of `a`
+  let div = (a - mod) / b;
+  if (mod !== 0) {
+    if (b < 0 !== mod < 0) {
+      mod += b;
+      div -= 1.0;
+    }
+  } else {
+    mod = b < 0 ? -0 : 0; // copysign(0, b)
+  }
+  let floordiv: number;
+  if (div !== 0) {
+    floordiv = Math.floor(div);
+    if (div - floordiv > 0.5) {
+      floordiv += 1.0;
+    }
+  } else {
+    // copysign(0, a / b)
+    floordiv = a / b < 0 || Object.is(a / b, -0) ? -0 : 0;
+  }
+  return [floordiv, mod];
+}
+
+/**
+ * Python's math.fsum(): full-precision (correctly rounded) summation using
+ * Shewchuk's algorithm — the same approach CPython uses. Avoids the rounding
+ * error accumulation of a naive left-to-right sum.
+ */
+export function fsum(iterable: Iterable<number>): number {
+  const partials: number[] = [];
+  for (let x of iterable) {
+    let i = 0;
+    for (let j = 0; j < partials.length; j++) {
+      let y = partials[j]!;
+      if (Math.abs(x) < Math.abs(y)) {
+        const t = x;
+        x = y;
+        y = t;
+      }
+      const hi = x + y;
+      const lo = y - (hi - x);
+      if (lo !== 0.0) {
+        partials[i++] = lo;
+      }
+      x = hi;
+    }
+    partials.length = i;
+    partials.push(x);
+  }
+  let total = 0.0;
+  for (const p of partials) {
+    total += p;
+  }
+  return total;
+}
