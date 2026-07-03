@@ -10,6 +10,7 @@ import {
   verticesFromBody,
 } from "../../src/acis/api.js";
 import { PolyhedronFaceBuilder } from "../../src/acis/mesh.js";
+import { MengerSponge } from "../../src/addons/menger_sponge.js";
 import * as entities from "../../src/acis/entities.js";
 import * as dbg from "../../src/acis/dbg.js";
 import * as forms from "../../src/render/forms.js";
@@ -213,9 +214,12 @@ it("test non manifold detection", () => {
   expect(debugger_.isManifold()).toBe(false);
 });
 
-// PORT: `test_body_from_menger_sponge_is_manifold` needs the MengerSponge addon
-// (ezdxf.addons), which is not ported.
-it.skip("body from menger sponge is manifold (needs MengerSponge addon)", () => {});
+it("body from menger sponge is manifold", () => {
+  const sponge = new MengerSponge().mesh();
+  const body = bodyFromMesh(sponge);
+  const debugger_ = new dbg.AcisDebugger(body);
+  expect(debugger_.isManifold()).toBe(true);
+});
 
 it("test vertices from body", () => {
   const cube = forms.cube();

@@ -1,30 +1,85 @@
 // Port of upstream/tests/test_08_addons/test_812_drawing_graphic_proxy.py
 // Copyright (c) 2021, Manfred Moitzi
 // License: MIT License
-//
-// PORT: the `DXFGraphicProxy` wrapper (ezdxf.addons.drawing.gfxproxy) is not
-// ported. Its tests (the `TestDXFGraphicProxy` class) are skipped below. The
-// `test_support_for_proxy_graphic_stored_in_acdb_entity` case only needs the
-// SupportsVirtualEntities protocol on the wrapped entity — a DXFTagStorage that
-// carries a proxy graphic — which is exercised directly here via
-// `queryVirtualEntities(tagStorage)`.
 import { describe, it, expect } from "vitest";
 // Side-effect import: registers all entity classes with the factory.
 import "../../src/index.js";
 import * as factory from "../../src/entities/factory.js";
 import { ExtendedTags } from "../../src/lldxf/extendedtags.js";
-import { queryVirtualEntities } from "../../src/protocols.js";
+import { DXFObject } from "../../src/entities/index.js";
+import { DXFGraphicProxy } from "../../src/addons/drawing/gfxproxy.js";
+import { CopyNotSupported } from "../../src/entities/copy.js";
 
-// PORT: BLOCKED — needs the unported `DXFGraphicProxy` addon
-// (ezdxf.addons.drawing.gfxproxy).
-describe.skip("TestDXFGraphicProxy (blocked: gfxproxy addon not ported)", () => {
-  it.skip("dxf type", () => {});
+// PORT: does not support any graphical DXF attributes like layer, linetype ...
+class FakeObject extends DXFObject {
+  static override DXFTYPE = "FAKE_OBJECT";
+}
+
+const ENTITIES = [0, 2, 3];
+
+// PORT: upstream defines two classes exercising the __virtual_entities__
+// protocol and the plain virtual_entities() method. In the TS port both
+// collapse to a `virtualEntities()` method (see protocols.ts).
+class VirtualEntitiesMethod extends DXFObject {
+  static override DXFTYPE = "VE_METHOD";
+  virtualEntities(): number[] {
+    return ENTITIES;
+  }
+}
+
+class VirtualEntitiesProtocol extends DXFObject {
+  static override DXFTYPE = "VE_PROTOCOL";
+  virtualEntities(): number[] {
+    return ENTITIES;
+  }
+}
+
+describe("TestDXFGraphicProxy", () => {
+  const proxy = () => new DXFGraphicProxy(new FakeObject());
+
+  it("dxf type", () => {
+    expect(proxy().dxftype()).toBe("FAKE_OBJECT");
+  });
+
+  it("get dxfattribs", () => {
+    expect(proxy().dxf.layer).toBe("0"); // expected default layer
+  });
+
+  it("setting dxfattribs does not alter wrapped entity", () => {
+    const p = proxy();
+    p.dxf.layer = "TEST";
+    expect(p.dxf.layer).toBe("TEST");
+    // wrapped object does not support 'layer'
+    expect(p.entity.dxf.hasattr("layer")).toBe(false);
+  });
+
+  it("copy raises CopyNotSupported", () => {
+    expect(() => proxy().copy()).toThrow(CopyNotSupported);
+  });
+
+  it("supports virtual entities protocol", () => {
+    const p = proxy();
+    expect(typeof p.virtualEntities).toBe("function");
+    expect([...p.virtualEntities()].length).toBe(0);
+  });
+
+  it("supports virtual entities method of wrapped entity", () => {
+    const p = new DXFGraphicProxy(new VirtualEntitiesMethod());
+    expect([...p.virtualEntities()]).toEqual(ENTITIES);
+  });
+
+  it("supports virtual entities protocol of wrapped entity", () => {
+    const p = new DXFGraphicProxy(new VirtualEntitiesProtocol());
+    expect([...p.virtualEntities()]).toEqual(ENTITIES);
+  });
 });
 
 it("support for proxy graphic stored in AcDbEntity", () => {
   const tagStorage = factory.load(ExtendedTags.fromText(DXF_STORAGE));
   expect(tagStorage.dxftype()).toBe("TAG_STORAGE");
-  const types = [...queryVirtualEntities(tagStorage)].map((e) => e.dxftype());
+  const proxy = new DXFGraphicProxy(tagStorage);
+  // reusing data from test suite 252
+  const types = [...proxy.virtualEntities()].map((e) => e.dxftype());
   expect(types).toEqual([
     "POLYLINE",
     "POLYLINE",

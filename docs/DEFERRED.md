@@ -305,3 +305,10 @@ New skips introduced (upstream tests that hit phase-5 gaps, not xref gaps):
 - `filterCloseVertices`: Python `set[Vec3]` dedups by exact coordinate; the port
   dedups via an exact-coordinate string key. The greedy result is a maximal
   independent set and its size is order-independent for the 546 grid fixtures.
+
+## Test-hygiene notes
+
+- tests/fonts/sut.ts registers fonts into the global FontManager singleton;
+  under `--no-isolate` runs, 814_text2path/515a pollute each other. Vitest's
+  default isolation makes this a non-issue; if isolation is ever disabled,
+  add an afterAll FontManager reset in those two files.

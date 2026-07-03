@@ -1,9 +1,6 @@
 // Ported from ezdxf/tests/test_07_render/test_703_mesh_builder.py
 //
 // PORT notes:
-// - Tests that rely on the `SierpinskyPyramid` / `MengerSponge` addons
-//   (test_mesh_builder, test_vertex_merger, test_average_vertex_merger,
-//   test_separate_menger_sponge) are skipped — addons are phase 6.
 // - test_render_3dsolid needs the ACIS backend (phase 6) → skipped.
 import { describe, it, expect } from "vitest";
 import { Vec3, BoundingBox, Matrix44, closeVectors } from "../../src/math/index.js";
@@ -25,6 +22,8 @@ import {
   FaceOrientationDetector,
   volume6,
 } from "../../src/render/mesh.js";
+import { MengerSponge } from "../../src/addons/menger_sponge.js";
+import { SierpinskyPyramid } from "../../src/addons/sierpinski_pyramid.js";
 import { VirtualLayout } from "../../src/layouts/index.js";
 import { new as newDoc } from "../../src/filemanagement.js";
 import { DXF2000 } from "../../src/lldxf/const.js";
@@ -117,9 +116,35 @@ it("average vertex merger index of", () => {
   expect(() => merger.index([7, 8, 9])).toThrow(RangeError);
 });
 
-it.skip("mesh builder — needs SierpinskyPyramid addon, phase 6", () => {});
-it.skip("vertex merger — needs SierpinskyPyramid addon, phase 6", () => {});
-it.skip("average vertex merger — needs SierpinskyPyramid addon, phase 6", () => {});
+it("mesh builder", () => {
+  const msp = new VirtualLayout();
+  const pyramid = new SierpinskyPyramid([0, 0, 0], 1.0, 4, 3);
+  pyramid.render(msp, false);
+  const meshes = msp.query("MESH");
+  expect(meshes.length).toBe(256);
+});
+
+it("vertex merger", () => {
+  const pyramid = new SierpinskyPyramid([0, 0, 0], 1.0, 4, 3);
+  const faces = pyramid.faces();
+  const mesh = new MeshVertexMerger();
+  for (const vertices of pyramid) {
+    mesh.addMesh(vertices, faces);
+  }
+  expect(mesh.vertices.length).toBe(514);
+  expect(mesh.faces.length).toBe(1024);
+});
+
+it("average vertex merger", () => {
+  const pyramid = new SierpinskyPyramid([0, 0, 0], 1.0, 4, 3);
+  const faces = pyramid.faces();
+  const mesh = new MeshAverageVertexMerger();
+  for (const vertices of pyramid) {
+    mesh.addMesh(vertices, faces);
+  }
+  expect(mesh.vertices.length).toBe(514);
+  expect(mesh.faces.length).toBe(1024);
+});
 
 const REGULAR_FACE = Vec3.list([
   [0, 0, 0],
@@ -736,7 +761,15 @@ describe("SeparateMeshes", () => {
     expect(c1.faces).toEqual(c2.faces);
   });
 
-  it.skip("separate menger sponge — needs MengerSponge addon, phase 6", () => {});
+  it("separate menger sponge", () => {
+    const m1 = new MengerSponge().mesh();
+    const result = [...separateMeshes(m1)];
+    expect(result.length).toBe(1);
+    const m2 = result[0]!;
+    // vertex and face structure keeps stable for single meshes:
+    expect(closeVectors(m1.vertices, m2.vertices)).toBe(true);
+    expect(m1.faces).toEqual(m2.faces);
+  });
 
   it("separate two cubes", () => {
     const cubes = forms.cube();
