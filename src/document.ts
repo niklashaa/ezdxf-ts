@@ -36,6 +36,7 @@ import { __version__ } from "./version.js";
 import { Messenger } from "./messenger.js";
 import * as msgtypes from "./msgtypes.js";
 import { EntityDB } from "./entitydb.js";
+import { Auditor } from "./audit.js";
 import { groupby, type KeyFunc } from "./groupby.js";
 import { Layouts } from "./layouts/layouts.js";
 import type { Modelspace, Paperspace, Layout } from "./layouts/layout.js";
@@ -163,9 +164,9 @@ export class Drawing {
   stored_sections: StoredSection[] = [];
   layouts!: Layouts;
   groups: unknown;
-  materials!: { get(name: string): unknown; has(name: string): boolean };
-  mleader_styles: unknown;
-  mline_styles: unknown;
+  materials!: MaterialCollection;
+  mleader_styles!: MLeaderStyleCollection;
+  mline_styles!: MLineStyleCollection;
 
   private _acad_compatible = true;
   private _acad_incompatibility_reason = new Set<string>();
@@ -924,9 +925,16 @@ export class Drawing {
     throw new Error("PORT: needs tools.standards PAGE_SIZES, phase 5");
   }
 
-  /** PORT: needs `ezdxf.render.arrows` (phase 5). */
-  acquireArrow(_name: string): never {
-    throw new Error("PORT: needs render.arrows, phase 5");
+  /**
+   * For standard AutoCAD and ezdxf arrows create block definitions if
+   * required, otherwise check if block `name` exist. (internal API)
+   */
+  acquireArrow(name: string): void {
+    if (ARROWS.isAcadArrow(name) || ARROWS.isEzdxfArrow(name)) {
+      ARROWS.createBlock(this.blocks as never, name);
+    } else if (!this.blocks.has(name)) {
+      throw new DXFValueError(`Arrow block "${name}" does not exist.`);
+    }
   }
 
   /** Add an image definition ({@link ImageDef}) to the OBJECTS section. */
@@ -968,14 +976,43 @@ export class Drawing {
     this.blocks.new(name, undefined, { flags, xref_path: filename });
   }
 
-  /** PORT: needs the real `Auditor` (phase 6). */
-  audit(): never {
-    throw new Error("PORT: needs Auditor, phase 6");
+  /**
+   * Checks document integrity and fixes all fixable problems, not fixable
+   * problems are stored in `Auditor.errors`.
+   *
+   * If you are messing around with internal structures, call this method before
+   * saving to be sure to export valid DXF documents, but be aware this is a
+   * long-running task.
+   */
+  audit(): Auditor {
+    const auditor = new Auditor(this);
+    auditor.run();
+    return auditor;
   }
 
-  /** PORT: needs the real `Auditor` (phase 6). */
-  validate(_printReport = true): never {
-    throw new Error("PORT: needs Auditor, phase 6");
+  /**
+   * Simple way to run an audit process. Fixes all fixable problems, returns
+   * `false` if not fixable errors occur. Prints a report of resolved and
+   * unrecoverable errors, if requested.
+   *
+   * @param printReport print report to stdout
+   * @returns `false` if unrecoverable errors exist
+   */
+  validate(printReport = true): boolean {
+    const auditor = this.audit();
+    if (printReport) {
+      auditor.printFixedErrors();
+      auditor.printErrorReport();
+      if (!this.isAcadCompatible) {
+        // eslint-disable-next-line no-console
+        console.log("DXF document is not AutoCAD compatible:");
+        for (const msg of this.acadIncompatibilityReasons) {
+          // eslint-disable-next-line no-console
+          console.log(msg);
+        }
+      }
+    }
+    return auditor.errors.length === 0;
   }
 
   /**
@@ -1013,6 +1050,7 @@ import { GroupCollection } from "./entities/dxfgroups.js";
 import { MaterialCollection } from "./entities/material.js";
 import { MLineStyleCollection } from "./entities/mline.js";
 import { MLeaderStyleCollection } from "./entities/mleader.js";
+import { ARROWS } from "./render/arrows.js";
 
 // ===========================================================================
 // MetaData

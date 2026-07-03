@@ -15,59 +15,13 @@ import { Mesh } from "../../src/entities/mesh.js";
 import { TagCollector } from "../../src/lldxf/tagwriter.js";
 import { Vec3, Matrix44 } from "../../src/math/index.js";
 import { DXFValueError } from "../../src/lldxf/const.js";
-import { AuditError, type Auditor } from "../../src/audit.js";
+import { AuditError, Auditor } from "../../src/audit.js";
 import type { DXFEntity } from "../../src/entities/dxfentity.js";
+import type { Drawing } from "../../src/document.js";
 
-/** PORT: minimal Auditor mock — real Auditor is phase 6. */
-function makeAuditor(doc: unknown): Auditor & {
-  fixes: { code: number; message: string }[];
-  errors: { code: number; message: string }[];
-  reset(): void;
-  emptyTrashcan(): void;
-} {
-  const trashcan = new Set<DXFEntity>();
-  const fixes: { code: number; message: string }[] = [];
-  const errors: { code: number; message: string }[] = [];
-  const noop = (): void => {};
-  return {
-    doc,
-    entitydb: undefined,
-    fixes,
-    errors,
-    addError(code: number, message = "") {
-      errors.push({ code, message });
-    },
-    fixedError(code: number, message = "") {
-      fixes.push({ code, message });
-    },
-    trash(entity: unknown) {
-      const e = entity as DXFEntity;
-      if (e && e.isAlive) trashcan.add(e);
-    },
-    reset() {
-      fixes.length = 0;
-      errors.length = 0;
-      trashcan.clear();
-    },
-    emptyTrashcan() {
-      for (const e of trashcan) e.destroy();
-      trashcan.clear();
-    },
-    addPostAuditJob: noop,
-    checkOwnerExist: noop,
-    checkForValidLayerName: noop,
-    checkEntityColorIndex: noop,
-    checkEntityLinetype: noop,
-    checkEntityLineweight: noop,
-    checkExtrusionVector: noop,
-    checkTextStyle: noop,
-    checkTransparency: noop,
-  } as unknown as Auditor & {
-    fixes: { code: number; message: string }[];
-    errors: { code: number; message: string }[];
-    reset(): void;
-    emptyTrashcan(): void;
-  };
+/** PORT: real Auditor (phase 6). */
+function makeAuditor(doc: unknown): Auditor {
+  return new Auditor(doc as Drawing);
 }
 
 function makeEntity(): Mesh {

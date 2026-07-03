@@ -22,47 +22,13 @@ import { Tags } from "../../src/lldxf/tags.js";
 import { MLineVertex, MLine, MLineStyle } from "../../src/entities/mline.js";
 import { Matrix44, Vec3 } from "../../src/math/index.js";
 import { DXFValueError } from "../../src/lldxf/const.js";
-import { AuditError, type Auditor } from "../../src/audit.js";
+import { AuditError, Auditor } from "../../src/audit.js";
 import type { DXFEntity } from "../../src/entities/dxfentity.js";
+import type { Drawing } from "../../src/document.js";
 
-/** PORT: minimal Auditor mock — real Auditor is phase 6. */
-function makeAuditor(doc: unknown): Auditor & {
-  fixes: { code: number; message: string }[];
-  errors: { code: number; message: string }[];
-  readonly hasFixes: boolean;
-  readonly hasErrors: boolean;
-} {
-  const fixes: { code: number; message: string }[] = [];
-  const errors: { code: number; message: string }[] = [];
-  const noop = (): void => {};
-  return {
-    doc,
-    entitydb: (doc as { entitydb?: unknown })?.entitydb,
-    fixes,
-    errors,
-    get hasFixes(): boolean {
-      return fixes.length > 0;
-    },
-    get hasErrors(): boolean {
-      return errors.length > 0;
-    },
-    addError(code: number, message = ""): void {
-      errors.push({ code, message });
-    },
-    fixedError(code: number, message = ""): void {
-      fixes.push({ code, message });
-    },
-    trash: noop,
-    addPostAuditJob: noop,
-    checkOwnerExist: noop,
-    checkForValidLayerName: noop,
-    checkEntityColorIndex: noop,
-    checkEntityLinetype: noop,
-    checkEntityLineweight: noop,
-    checkExtrusionVector: noop,
-    checkTextStyle: noop,
-    checkTransparency: noop,
-  };
+/** PORT: real Auditor (phase 6). */
+function makeAuditor(doc: unknown): Auditor {
+  return new Auditor(doc as Drawing);
 }
 
 // PORT: `SupportsVirtualEntities` protocol is a duck-typed `virtualEntities()`.

@@ -19,9 +19,9 @@
 //   `DictionaryDoc`) and the xdict un-stub, so the whole cluster stays
 //   consistent; behavior is identical.
 // * `_Sanitizer` (owner-handle restore, orphan removal, known-dictionary
-//   validation) is deferred — `reorg` throws a PORT error; `audit` structure is
-//   ported but relies on `reorg`, so it is only usable once the sanitizer lands
-//   (phase 6, together with the real Auditor). No ported test exercises it.
+//   validation, required-structure recreation) is ported (phase 6, with the real
+//   `Auditor`); `reorg` runs it and the `audit` path is fully exercised by
+//   tests/document/408 and the whole-document `Auditor.run`.
 // * The IMAGEDEF / UNDERLAY / GEODATA / RASTER / WIPEOUT helpers reference
 //   entities not ported yet (phase 5) and throw a PORT error.
 
@@ -47,7 +47,7 @@ import { isHandle } from "../lldxf/validator.js";
 import { EntitySpace, type EntityDB } from "../entitydb.js";
 import { EntityQuery } from "../query.js";
 import { UnderlayKeyGenerator } from "../tools/handle.js";
-import { AuditError, type Auditor } from "../audit.js";
+import { AuditError, Auditor } from "../audit.js";
 import type { AbstractTagWriter } from "../lldxf/tagwriter.js";
 
 // PORT: structural view of the (phase 4 W6) `Drawing` document. `objects` points
@@ -581,14 +581,220 @@ export class ObjectsSection {
     });
   }
 
-  /**
-   * Validate and recreate the integrity of the OBJECTS section.
-   *
-   * PORT: `_Sanitizer` (owner-handle restore, orphan removal, known-dictionary
-   * validation, required-structure recreation) is deferred to phase 6 together
-   * with the real `Auditor`. No ported test exercises this path.
-   */
-  reorg(_auditor?: Auditor): Auditor {
-    throw new Error("PORT: needs _Sanitizer, phase 6");
+  /** Validate and recreate the integrity of the OBJECTS section. */
+  reorg(auditor?: Auditor): Auditor {
+    if (auditor == null) {
+      if (this.doc == null) {
+        throw new Error("valid document required");
+      }
+      auditor = new Auditor(this.doc as unknown as import("../document.js").Drawing);
+    }
+    const sanitizer = new _Sanitizer(auditor, this);
+    sanitizer.execute();
+    return auditor;
+  }
+}
+
+// PORT: structural view of the object-collection API touched by
+// `create_required_structures` on the real `Drawing`.
+interface ObjectCollectionLike {
+  updateObjectDict(): void;
+  createRequiredEntries?(): void;
+}
+interface SanitizerDoc {
+  materials: ObjectCollectionLike;
+  mline_styles: ObjectCollectionLike;
+  mleader_styles: ObjectCollectionLike;
+  groups: ObjectCollectionLike;
+}
+
+/**
+ * PORT of `_Sanitizer` — validate and recreate the integrity of the OBJECTS
+ * section: restore dictionary-entry owner handles, drop invalid entries from
+ * the known object-management dictionaries, remove orphaned dictionaries, and
+ * recreate the required object-management structures.
+ */
+class _Sanitizer {
+  objects: ObjectsSection;
+  auditor: Auditor;
+  rootdict: Dictionary;
+  removedEntity = true;
+
+  constructor(auditor: Auditor, objects: ObjectsSection) {
+    this.objects = objects;
+    this.auditor = auditor;
+    this.rootdict = objects.rootdict;
+  }
+
+  *dictionaries(): IterableIterator<Dictionary> {
+    for (const d of this.objects) {
+      if (d instanceof Dictionary) {
+        yield d;
+      }
+    }
+  }
+
+  execute(maxLoops = 100): void {
+    this.restoreOwnerHandlesOfDictionaryEntries();
+    this.validateKnownDictionaries();
+    let loops = 0;
+    this.removedEntity = true;
+    while (this.removedEntity && loops < maxLoops) {
+      loops += 1;
+      this.removedEntity = false;
+      this.removeOrphanedDictionaries();
+      // Run audit on all entities of the OBJECTS section to take the removed
+      // dictionaries into account.
+      this.auditObjects();
+    }
+    this.createRequiredStructures();
+  }
+
+  restoreOwnerHandlesOfDictionaryEntries(): void {
+    const entitydb = this.auditor.entitydb!;
+    for (const dictionary of this.dictionaries()) {
+      const purge: string[] = []; // list of keys to discard
+      const dictHandle = dictionary.dxf.handle as string;
+      const reclaimEntity = (entity: DXFEntity): void => {
+        entity.dxf.owner = dictHandle;
+        this.auditor.fixedError(
+          AuditError.INVALID_OWNER_HANDLE,
+          `Fixed invalid owner handle of ${String(entity)}.`,
+        );
+      };
+      const purgeKey = (key: string): void => {
+        purge.push(key);
+        this.auditor.fixedError(
+          AuditError.INVALID_OWNER_HANDLE,
+          `Removed invalid key ${key} in ${String(dictionary)}.`,
+        );
+      };
+      for (const [key, entity] of dictionary.items()) {
+        if (typeof entity === "string" || entity == null) {
+          // handle is not resolved -> entity does not exist
+          purgeKey(key);
+          continue;
+        }
+        const ownerHandle = entity.dxf.get("owner") as string | undefined;
+        if (ownerHandle === dictHandle) {
+          continue;
+        }
+        const parentDict = entitydb.get(ownerHandle as string);
+        if (
+          parentDict instanceof Dictionary &&
+          parentDict.findKey(entity as unknown as DXFEntity)
+        ) {
+          // entity belongs to parentDict, discard key
+          purgeKey(key);
+        } else {
+          reclaimEntity(entity as unknown as DXFEntity);
+        }
+      }
+      for (const key of purge) {
+        dictionary.discard(key);
+      }
+    }
+  }
+
+  removeOrphanedDictionaries(): void {
+    const entitydb = this.auditor.entitydb!;
+    const rootdict = this.rootdict;
+    const killDictionary = (dictionary: Dictionary): void => {
+      entitydb.discard(dictionary as unknown as DXFEntity);
+      dictionary.silentKill();
+    };
+    for (const dictionary of this.dictionaries()) {
+      if (dictionary === rootdict) {
+        continue;
+      }
+      const owner = entitydb.get(dictionary.dxf.get("owner") as string);
+      if (owner == null) {
+        // owner does not exist: a DICTIONARY without an owner has no purpose and
+        // the owner can not be determined, except by searching all dictionaries
+        // for an entry that references this DICTIONARY, which is done in
+        // restoreOwnerHandlesOfDictionaryEntries().
+        killDictionary(dictionary);
+        continue;
+      }
+      if (!(owner instanceof Dictionary)) {
+        continue;
+      }
+      const key = owner.findKey(dictionary as unknown as DXFEntity);
+      if (!key) {
+        // owner dictionary has no entry for this dict
+        killDictionary(dictionary);
+      }
+    }
+  }
+
+  validateKnownDictionaries(): void {
+    const auditor = this.auditor;
+    for (const [dictName, expectedType] of Object.entries(KNOWN_DICT_CONTENT)) {
+      const objectDict = this.rootdict.get(dictName);
+      if (!(objectDict instanceof Dictionary)) {
+        continue;
+      }
+      const purgeKeys: string[] = [];
+      for (const [key, entry] of objectDict.items()) {
+        if (
+          entry instanceof DXFEntity &&
+          entry.dxftype() !== expectedType
+        ) {
+          auditor.fixedError(
+            AuditError.REMOVED_INVALID_DXF_OBJECT,
+            `Removed invalid type ${String(entry)} from ` +
+              `${String(objectDict)}<${dictName}>, expected type ${expectedType}`,
+          );
+          purgeKeys.push(key);
+          auditor.trash(entry);
+        }
+      }
+      for (const key of purgeKeys) {
+        objectDict.discard(key);
+      }
+    }
+  }
+
+  createRequiredStructures(): void {
+    this.objects.setupObjectManagementTables(this.rootdict);
+    const doc = this.objects.doc as unknown as SanitizerDoc;
+    // update ObjectCollections:
+    doc.materials.updateObjectDict();
+    doc.materials.createRequiredEntries?.();
+    doc.mline_styles.updateObjectDict();
+    doc.mline_styles.createRequiredEntries?.();
+    doc.mleader_styles.updateObjectDict();
+    doc.mleader_styles.createRequiredEntries?.();
+    doc.groups.updateObjectDict();
+  }
+
+  cleanupEntitydb(): void {
+    this.auditor.emptyTrashcan();
+    this.auditor.entitydb!.purge();
+  }
+
+  auditObjects(): void {
+    this.cleanupEntitydb();
+    const auditor = this.auditor;
+    const currentDbSize = auditor.entitydb!.length;
+
+    for (const entity of this.objects) {
+      if (!(entity as unknown as DXFEntity).dxf.hasattr("owner")) {
+        // checkOwnerExist() ignores entities without owner handle
+        auditor.fixedError(
+          AuditError.INVALID_OWNER_HANDLE,
+          `Deleted ${String(entity)} entity without owner handle.`,
+        );
+        auditor.trash(entity as unknown as DXFEntity);
+        continue;
+      }
+      auditor.checkOwnerExist(entity as unknown as DXFEntity);
+      (entity as unknown as DXFEntity).audit(auditor);
+    }
+
+    auditor.emptyTrashcan();
+    if (currentDbSize !== auditor.entitydb!.length) {
+      this.removedEntity = true;
+    }
   }
 }

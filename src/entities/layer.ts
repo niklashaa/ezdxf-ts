@@ -77,7 +77,7 @@ import {
   COLOR_TYPE_RGB,
   RGB,
 } from "../colors.js";
-import { AuditError } from "../audit.js";
+import { AuditError, type Auditor } from "../audit.js";
 import { DXFTag } from "../lldxf/types.js";
 import { base_class, SubclassProcessor, DXFEntity } from "./dxfentity.js";
 import * as factory from "./factory.js";
@@ -518,14 +518,20 @@ export class Layer extends DXFEntity {
       throw new Error("LAYER entity must be assigned to a document");
     }
     super.registerResources(registry as never);
-    registry.addLinetype(this.dxf.get("linetype") as string);
+    // PORT: upstream reads `dxf.linetype`, which resolves the DXF default
+    // ("Continuous") when unset — use `getDefault`, not `get` (null would break
+    // the registry).
+    registry.addLinetype(this.dxf.getDefault("linetype") as string);
     registry.addHandle(this.dxf.get("material_handle") as string | undefined);
     // current plot style will be replaced by default plot style "Normal"
   }
 
   override mapResources(clone: this, mapping: LayerResourceMapperLike): void {
     super.mapResources(clone, mapping as never);
-    this.dxf.set("linetype", mapping.getLinetype(this.dxf.get("linetype") as string));
+    this.dxf.set(
+      "linetype",
+      mapping.getLinetype(this.dxf.getDefault("linetype") as string),
+    );
 
     mapping.mapExistingHandle(this, clone, "material_handle", { optional: true });
     // remove handles pointing to the source document:
@@ -539,26 +545,19 @@ export class Layer extends DXFEntity {
     clone.discardExtensionDict();
   }
 
-  override audit(auditor: {
-    doc: { linetypes: TableLike };
-    fixedError(
-      opts: { code: number; message: string; dxfEntity: DXFEntity; data: unknown },
-    ): void;
-  }): void {
+  override audit(auditor: Auditor): void {
     super.audit(auditor);
-    const linetype = this.dxf.get("linetype") as string;
-    if (auditor.doc.linetypes.hasEntry(linetype)) {
+    const linetype = this.dxf.linetype as string;
+    if ((auditor.doc as unknown as { linetypes: TableLike }).linetypes.hasEntry(linetype)) {
       return;
     }
-    this.dxf.set("linetype", "Continuous");
-    auditor.fixedError({
-      code: AuditError.UNDEFINED_LINETYPE,
-      message: `Replaced undefined linetype ${linetype} in layer '${this.dxf.get(
-        "name",
-      )}' by CONTINUOUS`,
-      dxfEntity: this,
-      data: linetype,
-    });
+    this.dxf.linetype = "Continuous";
+    auditor.fixedError(
+      AuditError.UNDEFINED_LINETYPE,
+      `Replaced undefined linetype ${linetype} in layer '${this.dxf.name}' by CONTINUOUS`,
+      this,
+      linetype,
+    );
   }
 }
 

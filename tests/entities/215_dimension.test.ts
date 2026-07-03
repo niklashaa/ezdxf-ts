@@ -268,10 +268,39 @@ it("test dimension transform interface", () => {
   expectApprox(dim.dxf.angle as number, 90);
 });
 
-// PORT: `msp.add_linear_dim` (graphicsfactory, W-F3), `dim.render()` (render dim
-// machinery, W-F2) and `doc.audit()` (Auditor, phase 6) are all unavailable.
-it.skip("test audit invalid dimstyle — needs Auditor (phase 6) + render, W-F2", () => {});
+it("test audit invalid dimstyle", () => {
+  const doc = newDoc();
+  const msp = doc.modelspace();
+  const dim = msp.addLinearDim([5, 2], [0, 0], [10, 0]);
+  dim.render();
 
-it.skip("test audit invalid geometry block — needs Auditor (phase 6)", () => {});
+  dim.dimension.dxf.dimstyle = "XYZ";
+  const auditor = doc.audit();
+  expect(auditor.fixes.length).toBe(1);
+  expect(dim.dimension.dxf.dimstyle).toBe("Standard");
+});
 
-it.skip("test audit fake dimensional constraints — needs Auditor (phase 6)", () => {});
+it("test audit invalid geometry block", () => {
+  const doc = newDoc();
+  const msp = doc.modelspace();
+  const dim = msp.addLinearDim([5, 2], [0, 0], [10, 0]);
+  // no geometry block was created without calling dim.render()
+
+  const auditor = doc.audit();
+  expect(auditor.fixes.length).toBe(1);
+  expect(dim.dimension.isAlive).toBe(false); // DIMENSION should be destroyed
+});
+
+it("test audit fake dimensional constraints", () => {
+  const doc = newDoc();
+  const msp = doc.modelspace();
+  const dim = msp.addLinearDim([5, 2], [0, 0], [10, 0]);
+  // fake a dimensional constraint
+  const dimension = dim.dimension;
+  dimension.dxf.layer = "*ADSK_CONSTRAINTS";
+  // no geometry block was created without calling dim.render()
+
+  const auditor = doc.audit();
+  expect(auditor.fixes.length).toBe(0);
+  expect(dim.dimension.isAlive).toBe(true); // dimensional constraint should be preserved
+});

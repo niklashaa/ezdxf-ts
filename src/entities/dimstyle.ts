@@ -954,14 +954,14 @@ export class DimStyle extends DXFEntity {
   *referencedBlocks(): Iterable<string> {
     if (this.doc) {
       const blocks = (this.doc as unknown as {
-        blocks: { get(name: string, def: null): { block_record: { dxf: { handle: string } } } | null };
+        blocks: { get(name: string, def: null): { blockRecord: { dxf: { handle: string } } } | null };
       }).blocks;
       for (const attribName of ["dimblk", "dimblk1", "dimblk2", "dimldrblk"]) {
         const name = this.dxf.get(attribName, null) as string | null;
         if (name) {
           const block = blocks.get(name, null);
           if (block != null) {
-            yield block.block_record.dxf.handle;
+            yield block.blockRecord.dxf.handle;
           }
         }
       }

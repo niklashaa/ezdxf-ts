@@ -2,29 +2,72 @@
 // Copyright (c) 2011-2023, Manfred Moitzi
 // License: MIT License
 //
-// Every test in this module depends on machinery that is not ported yet:
-//
-// * `test_load_section` builds the section from `load_entities(...)`, which needs
-//   `loadDxfEntities` — currently a stub (lldxf/loader.ts, phase 4/later).
-// * `TestAuditObjectSection` drives `doc.audit()`, which runs the OBJECTS-section
-//   `_Sanitizer` (owner-handle restore, orphan removal, known-dictionary
-//   validation) plus the real `Auditor` and a live `Drawing` — the `_Sanitizer`
-//   is deferred (see sections/objects.ts `reorg`, phase 6) and `Drawing` lands in
-//   phase 4 W6.
-//
-// The exercised OBJECTS-section surface (rootdict bootstrap, management-table
-// setup, dictionary creators) is covered by tests/document/409 against a
-// fake-doc-backed ObjectsSection. These cases are kept as skips so the coverage
-// ledger stays complete.
+// PORT: `test_load_section` stays skipped — it builds the section from
+// `load_entities(...)`, which needs the `loadDxfEntities` test helper (still
+// deferred). `TestAuditObjectSection` now runs against the real `Auditor` and
+// the OBJECTS-section `_Sanitizer` (owner-handle restore, orphan removal,
+// known-dictionary validation).
 
-import { describe, it } from "vitest";
+import { describe, it, expect } from "vitest";
+import { new as newDoc } from "../../src/filemanagement.js";
+import { Point } from "../../src/entities/point.js";
+import type { DXFEntity } from "../../src/entities/dxfentity.js";
 
 it.skip("load section (needs loadDxfEntities, phase 4)", () => {});
 
 describe("TestAuditObjectSection", () => {
-  it.skip("auditor removes invalid entities (needs Drawing + _Sanitizer, phase 4 W6 / 6)", () => {});
-  it.skip("audit restores deleted owner tag (needs Drawing + _Sanitizer, phase 4 W6 / 6)", () => {});
-  it.skip("validate known dictionaries (needs Drawing + _Sanitizer, phase 4 W6 / 6)", () => {});
-  it.skip("remove orphaned dictionary and owned entries (needs Drawing + _Sanitizer, phase 4 W6 / 6)", () => {});
-  it.skip("remove orphaned dictionary but preserve shared entries (needs Drawing + _Sanitizer, phase 4 W6 / 6)", () => {});
+  it("auditor removes invalid entities", () => {
+    const doc = newDoc();
+    const count = doc.objects.length;
+    // hack hack hack!
+    doc.objects.getEntitySpace().add(new Point() as unknown as DXFEntity);
+    const auditor = doc.audit();
+    expect(auditor.fixes.length).toBe(1);
+    expect(doc.objects.length).toBe(count); // should call purge() automatically
+  });
+
+  it("audit restores deleted owner tag", () => {
+    const doc = newDoc();
+    const d = doc.rootdict.addNewDict("TestMe");
+    d.dxf.discard("owner");
+    doc.audit();
+    // expected rootdict as owner
+    expect(d.dxf.owner).toBe(doc.rootdict.dxf.handle);
+  });
+
+  it("validate known dictionaries", () => {
+    const doc = newDoc();
+    const materials = doc.rootdict.getRequiredDict("ACAD_MATERIAL");
+    const v1 = materials.addDictVar("X", "VAR1");
+    const v2 = materials.addDictVar("Y", "VAR2");
+    expect((doc.materials as unknown as { length: number }).length).toBe(5);
+
+    const auditor = doc.audit();
+    expect(auditor.fixes.length).toBe(2);
+    expect((doc.materials as unknown as { length: number }).length).toBe(3);
+    expect(v1.isAlive).toBe(false);
+    expect(v2.isAlive).toBe(false);
+  });
+
+  it("remove orphaned dictionary and owned entries", () => {
+    const doc = newDoc();
+    const orphanedDict = doc.objects.addDictionary({ owner: "ABBA" });
+    const d1 = orphanedDict.addDictVar("D1", "VAR1");
+
+    doc.audit();
+    expect(orphanedDict.isAlive).toBe(false);
+    expect(d1.isAlive).toBe(false);
+  });
+
+  it("remove orphaned dictionary but preserve shared entries", () => {
+    const doc = newDoc();
+    const validDict = doc.rootdict.addNewDict("MyDict");
+    const d1 = validDict.addDictVar("D1", "VAR1");
+    const orphanedDict = doc.objects.addDictionary({ owner: "ABBA" });
+    orphanedDict.setItem("D1", d1);
+
+    doc.audit();
+    expect(orphanedDict.isAlive).toBe(false);
+    expect(d1.isAlive).toBe(true);
+  });
 });

@@ -8,13 +8,17 @@ completes, sweep this file and port what it unblocked.
 
 | upstream (tests/) | blocked by | unblocks in |
 |---|---|---|
-| test_00.../test_055_recover_loader.py | ezdxf.recover | phase 6 |
 | test_02.../test_216_dimlines_R12.py | ezdxf.tools.standards (`setup="all"`) | phase 5 (standards) |
 | test_02.../test_217_dimlines_R2000.py | ezdxf.tools.standards (`setup="all"`) | phase 5 (standards) |
 | test_07.../test_715_issue_747_explode_3d_dim.py | ezdxf.tools.standards (`setup=True`) | phase 5 (standards) |
 
 `test_08_addons/test_801_r12spline.py` is now ported → `tests/render/801_r12spline.test.ts`
 (module `src/render/r12spline.ts`).
+
+`test_00.../test_055_recover_loader.py` is now ported → `tests/lldxf/055_recover_loader.test.ts`
+(module `src/recover.ts`, phase 6). `test_04.../test_424_audit.py` →
+`tests/document/424_audit.test.ts` and `test_02.../test_246_spline_audit.py`
+uses the real `Auditor` (module `src/audit.ts`, phase 6).
 
 ## The `ezdxf.tools.standards` (setup) gap — phase 5, not yet ported
 
@@ -40,9 +44,16 @@ and unit-verified against a no-setup document (dimstyle falls back to
 ### Phase 6 (root modules / addons not yet ported)
 - ProxyGraphic decoder+export (~8): 240_arc_dimension (load + export R2010/R2013),
   252_acad_proxy_entity, virtual-entities-via-proxygraphic cases.
-- Auditor (~5): 215_dimension audit cases, 408_objects_section `_Sanitizer` cases.
+- ~~Auditor (~5): 215_dimension audit cases, 408_objects_section `_Sanitizer`
+  cases.~~ RESOLVED (phase 6): the real `Auditor` (`src/audit.ts`), `recover.ts`
+  and the OBJECTS `_Sanitizer` (`sections/objects.ts` `reorg`) landed. Un-skipped:
+  215_dimension (3), 408_objects_section (5 sanitizer), 208_attrib (1),
+  116_dictionary (4). Also wired `Drawing.audit`/`validate`, `GroupCollection.audit`,
+  and fixed `Layer.audit` to the real Auditor contract. 228_mesh / 237_mline /
+  246_spline_audit now use the real `Auditor` instead of an in-file mock.
 - ACIS `add_body`/Body/Surface (~4): 252, add_acis-entity cases.
-- `ezdxf.protocols` SupportsVirtualEntities protocol (1).
+- ~~`ezdxf.protocols` SupportsVirtualEntities protocol (1).~~ RESOLVED (phase 6):
+  `src/protocols.ts` landed; un-skipped both 212_insert protocol cases.
 - Real TTF/SHX font metrics (2): 514_text `text to primitive` (MonospaceFont shim
   gives coarse widths), TestIsTextVerticalStacked.
 - Addons: SierpinskyPyramid vertex-merger (3), matplotlib/qpainter path tools.
@@ -51,6 +62,9 @@ and unit-verified against a no-setup document (dimstyle falls back to
 - pickle (7), deepcopy (5), tuple-immutability TypeError (5), `__hash__`,
   `__getattr__` AttributeError (2), Python slicing (4). Spread across
   602/603/605_matrix44, 116_dictionary, 040_tags, 208_attrib, etc.
+- 546_edgeminer `test_vec3_requirements` (1): asserts CPython `hash()`/`is`
+  identity semantics of Vec3 and the internal `_Vertex` subclass (not exported).
+  Its companion `test_rtree_requirements` IS ported (Vec3 case only).
 
 ### Phase-5 math not yet ported (curvetools / bezier helpers) — RESOLVED
 - tests/math/630b_bezier4p_functions.test.ts: all 34 tests un-skipped and
@@ -121,10 +135,55 @@ Reclassified (were "phase 4", actually phase 5) — now RESOLVED:
   add_polyline2d in the fixture (POLYLINE); ported in the 2026-07-03 straggler
   sweep.
 
-Still deferred (need unported entities / sanitizer):
+Still deferred (need unported entities):
 - 308 supported-attribute select, 137 SortEntsTable, 120 textstyle-from-text,
-  019 new-table-entry-style-handle, 404a shape-file export, 410 load-table,
-  408 sanitizer/audit cases — tracked at their skip sites.
+  019 new-table-entry-style-handle, 404a shape-file export, 410 load-table —
+  tracked at their skip sites. (408 sanitizer/audit cases RESOLVED in phase 6 —
+  see the Auditor bullet above; `test_load_section` there stays skipped, blocked
+  by the `loadDxfEntities` test helper.)
+
+## PORT notes — xref / protocols / blkrefs / r12strict (phase 6)
+
+Landed modules: `src/protocols.ts`, `src/xref.ts`, `src/blkrefs.ts`,
+`src/r12strict.ts`. Ported tests: `tests/entities/212_insert.test.ts` (2 protocol
+cases un-skipped), `tests/document/428_r12_name_translator.test.ts`,
+`tests/tools/524_block_reference_manager.test.ts`,
+`tests/tools/535_xref_basic.test.ts`, `tests/tools/536_xref_conflict.test.ts`.
+
+Deviations:
+- `Registry`/`ResourceMapper` Python `Protocol`s → concrete `_Registry`/`_Transfer`
+  classes that structurally satisfy the per-entity `registerResources`/`mapResources`
+  interfaces. `registry.addEntity(entity, {blockKey})` uses an options object
+  (the phase-3..5 entity hooks were written that way), not a positional layout key.
+- `ConflictPolicy` `enum.auto()` → numeric enum (KEEP=1, XREF_PREFIX, NUM_PREFIX).
+- File-I/O helpers (`dxfInfo`, `findXref`) and `embed` depend on a filesystem /
+  `ezdxf.readfile`, which this browser-targeted port stubs — ported for structural
+  completeness only. `writeBlock`, `attach`, `detach` and all `Loader` machinery
+  need no filesystem and are fully exercised.
+- `ezdxf.options.debug` does not exist in the port; xref debug logging is elided.
+
+Phase-5 bugs these tests exposed and fixed in place (all were snake_case property
+access against camelCase getters / registry defaults, none covered by a phase-5
+test):
+- `dxfgfx.ts` / `layer.ts` `registerResources` (and `layer.ts` `mapResources`):
+  read `dxf.get("linetype")` (null when unset) → `dxf.getDefault("linetype")`,
+  matching upstream `dxf.linetype` which resolves the DXF default.
+- `dimstyle.ts` `referencedBlocks`, `dimension.ts` `registerResources`:
+  `block.block_record`/`block_records.has_entry` → `blockRecord`/`hasEntry`.
+- `mleaderRenderer.ts` block builder (`setContent`, `_buildConnectionBox`):
+  `block.block_record_handle`/`blockLayout.base_point` → `blockRecordHandle`/
+  `basePoint` (the block-builder `setContent`/`setAttribute`/`build` path had no
+  phase-5 coverage).
+- `document.ts`: wired the `acquireArrow` stub to the ported `render/arrows.ts`
+  `ARROWS`; typed the `materials`/`mline_styles`/`mleader_styles` fields to their
+  real collection classes.
+
+New skips introduced (upstream tests that hit phase-5 gaps, not xref gaps):
+- 524 `count references in leader`, 535 `TestLeader` (2): `add_leader` writes the
+  `dimldrblk` override into XDATA via the DIMENSION `OverrideMixin`, which the
+  phase-5 LEADER port does not mix in (see `src/entities/leader.ts` PORT NOTES).
+- 535 `attdef with embedded mtext entity` (1): `AttDef.setMtext` is a phase-5 stub.
+- 535 `TestLoadPaperspaceViewport` (3): needs `doc.pageSetup`, a phase-5 stub.
 
 ## Ported-but-untested code (needs coverage when consumers land)
 
@@ -149,3 +208,25 @@ Still deferred (need unported entities / sanitizer):
   tests/math/643 (rotated-box corner-on-border checks use a boundary-tolerant
   helper). Real fix is one char in vector.ts `radians` (out of the box/line
   agent's edit scope); flagged for the vector.ts owner. FIXED by team lead 2026-07-02 (vector.ts now multiplies by the constant PI/180).
+
+- src/edgesmith.ts `filter2dEntities`: upstream `filter_2d_entities` yields
+  entities for which `is_pure_2d_entity(e)` is **False** (`if not
+  is_pure_2d_entity(e)`) — the opposite of its docstring ("returns all pure 2D
+  entities"). Replicated the code, not the docstring. No upstream test.
+
+## PORT notes — edgeminer / edgesmith (phase 6)
+
+- Edge: upstream `NamedTuple` with `__eq__`/`__hash__` keyed by `id` (an edge
+  equals its reversed copy) → a class with getter-only fields (so `edge.id = 0`
+  throws, mirroring tuple immutability) and `isEqual`. All Python `set[Edge]` /
+  `frozenset` operations are reproduced through the id-keyed `EdgeSet` helper
+  (exported, used by 546's `test_edge_can_be_used_in_sets`); JS `Set`/`Map` key
+  by reference so a plain Set would not treat an edge and its reverse as equal.
+- `functools.singledispatch` (is_closed_entity / is_pure_2d_entity /
+  make_edge_2d and the polyline-bulge converters) → explicit `instanceof`
+  dispatch, most-derived type first (Arc before Circle, Trace via Solid).
+- `time.perf_counter()` → `perfCounter()` (performance.now/Date.now, seconds);
+  library-runtime timing, not a Workflow script, so the wall clock is allowed.
+- `filterCloseVertices`: Python `set[Vec3]` dedups by exact coordinate; the port
+  dedups via an exact-coordinate string key. The greedy result is a maximal
+  independent set and its size is order-independent for the 546 grid fixtures.

@@ -4,6 +4,8 @@
 import { describe, it, expect } from "vitest";
 import { Attrib } from "../../src/entities/attrib.js";
 import { ENTITY_CLASSES } from "../../src/entities/factory.js";
+import { new as newDoc } from "../../src/filemanagement.js";
+import { Auditor } from "../../src/audit.js";
 import { DXF12, DXF2000 } from "../../src/lldxf/const.js";
 import { TagCollector, basicTagsFromText } from "../../src/lldxf/tagwriter.js";
 import type { DXFTag } from "../../src/lldxf/types.js";
@@ -215,10 +217,19 @@ describe("Attrib", () => {
     expect(attrib.dxf.lock_position).toBe(7);
   });
 
-  // PORT: needs the real `Auditor` (phase 6 — audit.ts is a stub interface). The
-  // BaseAttrib.audit logic (missing "tag" → fixed error + trash) is ported, but
-  // exercising it needs Auditor.empty_trashcan()/fixes and the check-methods.
-  it.skip("audit destroys attrib without tag attribute (needs Auditor, phase 6)", () => {});
+  it("audit destroys attrib without tag attribute", () => {
+    // Unbound entities cannot be audited!
+    const doc = newDoc();
+    const attrib = Attrib.new();
+    doc.modelspace().addEntity(attrib as never);
+
+    const auditor = new Auditor(doc);
+    (attrib as unknown as { audit(a: Auditor): void }).audit(auditor);
+    auditor.emptyTrashcan();
+
+    expect(auditor.fixes.length).toBe(1);
+    expect(attrib.isAlive).toBe(false);
+  });
 });
 
 const LOCK_POSITION_AND_VERSION = `0

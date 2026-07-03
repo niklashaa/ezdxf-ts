@@ -756,8 +756,11 @@ export class DXFGraphic extends DXFEntity {
   override registerResources(registry: GraphicRegistryLike): void {
     super.registerResources(registry);
     const dxf = this.dxf;
-    registry.addLayer(dxf.get("layer") as string);
-    registry.addLinetype(dxf.get("linetype") as string);
+    // PORT: upstream reads `dxf.layer` / `dxf.linetype`, which resolve the DXF
+    // attribute default ("0" / "BYLAYER") when unset — use `getDefault`, not
+    // `get` (which would return null and break the registry).
+    registry.addLayer(dxf.getDefault("layer") as string);
+    registry.addLinetype(dxf.getDefault("linetype") as string);
     registry.addHandle(dxf.get("material_handle") as string | null);
     // unsupported resource attributes:
     // - visualstyle_handle

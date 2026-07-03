@@ -10,6 +10,7 @@ import { new as newDoc } from "../../src/filemanagement.js";
 import { Insert } from "../../src/entities/insert.js";
 import { Attrib } from "../../src/entities/attrib.js";
 import { entity_linker } from "../../src/entities/subentity.js";
+import { supportsVirtualEntities, queryVirtualEntities } from "../../src/protocols.js";
 import * as factory from "../../src/entities/factory.js";
 import { ENTITY_CLASSES } from "../../src/entities/factory.js";
 import { DXF12, DXF2000 } from "../../src/lldxf/const.js";
@@ -385,13 +386,26 @@ describe("Insert", () => {
     expect(factory.isBound(insert.attribs[0] as never, doc as never)).toBe(true);
   });
 
-  // PORT: `ezdxf.explode` (Insert.virtualEntities) is ported and exercised by
-  // tests/tools/526_explode.test.ts, but these two tests specifically need the
-  // `SupportsVirtualEntities` protocol / `query_virtual_entities` from
-  // `ezdxf.protocols`, an unported phase-6 module.
-  describe.skip("SupportsVirtualEntities protocol (needs ezdxf.protocols, phase 6)", () => {
-    it("supports virtual entities protocol", () => {});
-    it("query virtual entities", () => {});
+  // PORT: `isinstance(insert, SupportsVirtualEntities)` becomes the duck-typed
+  // predicate `supportsVirtualEntities()` from `ezdxf.protocols`.
+  describe("SupportsVirtualEntities protocol", () => {
+    function makeInsert(): Insert {
+      const doc = newDoc();
+      const blk = doc.blocks.new("POINT");
+      blk.addPoint([0, 0]);
+      const msp = doc.modelspace();
+      return msp.addBlockref("POINT", [0, 0]) as Insert;
+    }
+
+    it("supports virtual entities protocol", () => {
+      expect(supportsVirtualEntities(makeInsert())).toBe(true);
+    });
+
+    it("query virtual entities", () => {
+      const entities = queryVirtualEntities(makeInsert());
+      expect(entities.length).toBe(1);
+      expect(entities.entities[0]!.dxftype()).toBe("POINT");
+    });
   });
 
   it("load malformed insert", () => {

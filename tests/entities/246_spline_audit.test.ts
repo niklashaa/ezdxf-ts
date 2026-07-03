@@ -15,46 +15,12 @@ import {
   uniformKnotVector,
 } from "../../src/math/index.js";
 import { DXFValueError } from "../../src/lldxf/const.js";
-import { AuditError } from "../../src/audit.js";
-import type { Auditor } from "../../src/audit.js";
-import type { DXFEntity } from "../../src/entities/dxfentity.js";
+import { AuditError, Auditor } from "../../src/audit.js";
+import type { Drawing } from "../../src/document.js";
 
-type MockAuditor = Auditor & {
-  fixes: { code: number; message: string }[];
-  emptyTrashcan(): void;
-};
-
-/** PORT: minimal Auditor mock — real Auditor is phase 6. */
-function makeAuditor(doc: unknown): MockAuditor {
-  const trashcan = new Set<DXFEntity>();
-  const fixes: { code: number; message: string }[] = [];
-  const noop = (): void => {};
-  return {
-    doc,
-    entitydb: undefined,
-    fixes,
-    addError() {},
-    fixedError(code: number, message = "") {
-      fixes.push({ code, message });
-    },
-    trash(entity: unknown) {
-      const e = entity as DXFEntity;
-      if (e && e.isAlive) trashcan.add(e);
-    },
-    emptyTrashcan() {
-      for (const e of trashcan) e.destroy();
-      trashcan.clear();
-    },
-    addPostAuditJob: noop,
-    checkOwnerExist: noop,
-    checkForValidLayerName: noop,
-    checkEntityColorIndex: noop,
-    checkEntityLinetype: noop,
-    checkEntityLineweight: noop,
-    checkExtrusionVector: noop,
-    checkTextStyle: noop,
-    checkTransparency: noop,
-  } as unknown as MockAuditor;
+/** PORT: real Auditor (phase 6). */
+function makeAuditor(doc: unknown): Auditor {
+  return new Auditor(doc as Drawing);
 }
 
 const doc = newDoc();
@@ -63,7 +29,7 @@ const msp = doc.modelspace();
 function freshSpline(): Spline {
   return msp.addSpline();
 }
-function freshAuditor(): MockAuditor {
+function freshAuditor(): Auditor {
   return makeAuditor(doc);
 }
 

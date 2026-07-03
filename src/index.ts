@@ -72,3 +72,5 @@ export * as zoom from "./zoom.js";
 export * as reorder from "./reorder.js";
 export * as upright from "./upright.js";
 export * as fonts from "./fonts/index.js";
+export * as edgeminer from "./edgeminer.js";
+export * as edgesmith from "./edgesmith.js";

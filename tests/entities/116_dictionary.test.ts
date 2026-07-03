@@ -10,6 +10,8 @@ import { DXFEntity } from "../../src/entities/dxfentity.js";
 import { DXFObject } from "../../src/entities/dxfobj.js";
 import { DXFKeyError } from "../../src/lldxf/const.js";
 import type { DrawingLike } from "../../src/entities/factory.js";
+import { new as newDoc } from "../../src/filemanagement.js";
+import { Auditor, AuditError } from "../../src/audit.js";
 
 // PORT: upstream `MockDoc` — only the members the non-skipped tests reach
 // (`dxfversion` for the loader; `objects`/`entitydb` are never hit because the
@@ -203,10 +205,59 @@ describe("Dictionary — document-bound (phase 4)", () => {
   it.skip("value property — needs Drawing, phase 4 W6", () => {});
   it.skip("add xrecord — needs Drawing, phase 4 W6", () => {});
   it.skip("cannot add graphical entities to dict — needs Drawing, phase 4 W6", () => {});
-  it.skip("audit fix invalid root dict owner — needs Drawing, phase 4 W6", () => {});
-  it.skip("audit ok — needs Drawing, phase 4 W6", () => {});
-  it.skip("audit invalid pointer — needs Drawing, phase 4 W6", () => {});
-  it.skip("audit fix invalid pointer — needs Drawing, phase 4 W6", () => {});
+  it("audit fix invalid root dict owner", () => {
+    const doc = newDoc();
+    const rootdict = doc.rootdict;
+    const auditor = new Auditor(doc);
+
+    rootdict.dxf.owner = "FF"; // set invalid owner
+    auditor.run();
+    expect(auditor.fixes.length).toBe(1);
+    expect(auditor.fixes[0]!.code).toBe(AuditError.INVALID_OWNER_HANDLE);
+    expect(rootdict.dxf.owner).toBe("0");
+  });
+
+  it("audit ok", () => {
+    const doc = newDoc();
+    const auditor = new Auditor(doc);
+
+    const rootdict = doc.rootdict;
+    expect(rootdict.has("TEST_VAR_1")).toBe(false);
+    const newVar = rootdict.addDictVar("TEST_VAR_1", "Hallo");
+    expect(newVar.dxftype()).toBe("DICTIONARYVAR");
+
+    rootdict.audit(auditor);
+    expect(auditor.errors.length).toBe(0);
+  });
+
+  it("audit invalid pointer", () => {
+    const doc = newDoc();
+    const auditor = new Auditor(doc);
+
+    const d = doc.rootdict.addNewDict("TEST_AUDIT_2");
+    const entry = d.addDictVar("TEST_VAR_2", "Hallo");
+    entry.dxf.handle = "ABBA";
+    d.audit(auditor);
+    expect(auditor.fixes.length).toBe(1);
+    expect(auditor.fixes[0]!.code).toBe(AuditError.INVALID_DICTIONARY_ENTRY);
+  });
+
+  it("audit fix invalid pointer", () => {
+    const doc = newDoc();
+    const auditor = new Auditor(doc);
+
+    const d = doc.rootdict.addNewDict("TEST_AUDIT_3");
+    const entry = d.addDictVar("TEST_VAR_3", "Hallo");
+    entry.dxf.handle = "ABBA";
+    d.audit(auditor);
+    expect(auditor.errors.length).toBe(0); // should return count of unfixed errors
+    expect(auditor.fixes.length).toBe(1);
+    expect(auditor.fixes[0]!.code).toBe(AuditError.INVALID_DICTIONARY_ENTRY);
+
+    // test if invalid entry was removed
+    expect(d.length).toBe(0);
+    expect(d.has("TEST_VAR_3")).toBe(false);
+  });
 });
 
 describe("Dictionary — link_dxf_object", () => {

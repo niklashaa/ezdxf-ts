@@ -143,7 +143,7 @@ interface DimensionDoc {
   styles: DimTableLike;
   linetypes: DimTableLike;
   entitydb: DimEntityDBLike;
-  block_records: { has_entry(name: string): boolean };
+  block_records: { hasEntry(name: string): boolean };
 }
 
 interface DimRegistryLike {
@@ -726,7 +726,7 @@ export class Dimension extends DXFGraphic {
     super.registerResources(registry);
     registry.addDimStyle(this.dxf.dimstyle as string);
     const geometry = this.dxf.geometry as string;
-    if ((this.doc as unknown as DimensionDoc).block_records.has_entry(geometry)) {
+    if ((this.doc as unknown as DimensionDoc).block_records.hasEntry(geometry)) {
       registry.addBlockName(geometry);
     }
 

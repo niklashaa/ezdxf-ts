@@ -92,9 +92,9 @@ interface TableLike {
   get(name: string, def?: unknown): TableEntryLike | null | undefined;
 }
 interface BlockLayoutLike extends Iterable<DXFGraphic> {
-  base_point: Vec3;
+  basePoint: Vec3;
   attdefs(): Iterable<{ dxf: { tag: string; handle: string } }>;
-  block_record_handle: string;
+  blockRecordHandle: string;
 }
 interface BlocksLike {
   get(name: string): BlockLayoutLike | null | undefined;
@@ -1719,8 +1719,8 @@ export class MultiLeaderBlockBuilder extends MultiLeaderBuilder {
     const sy = block.scale.y;
     const width2 = extents.size.x * 0.5 * sx;
     const height2 = extents.size.y * 0.5 * sx;
-    const baseX = blockLayout.base_point.x * sx;
-    const baseY = blockLayout.base_point.y * sy;
+    const baseX = blockLayout.basePoint.x * sx;
+    const baseY = blockLayout.basePoint.y * sy;
     let centerX = extents.center.x * sx - baseX;
     let centerY = extents.center.y * sy - baseY;
 
@@ -1773,7 +1773,7 @@ export class MultiLeaderBlockBuilder extends MultiLeaderBuilder {
       throw new Error(`undefined BLOCK '${name}'`);
     }
     // All angles in MultiLeader are radians!
-    mleader.dxf.block_record_handle = block.block_record_handle;
+    mleader.dxf.block_record_handle = block.blockRecordHandle;
     mleader.dxf.block_color = colors.encodeRawColor(color);
     mleader.dxf.block_scale_vector = new Vec3(scale, scale, scale);
     mleader.dxf.block_connection_type = alignment as number;
