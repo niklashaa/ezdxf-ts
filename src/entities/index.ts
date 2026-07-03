@@ -248,7 +248,25 @@ export {
   acdb_underlay_def,
 } from "./underlay.js";
 export { Leader, acdb_leader } from "./leader.js";
-// PORT: pending — region/body/3dsolid (acis, phase 6), ...
+export {
+  Body,
+  Region,
+  Solid3d,
+  Surface,
+  ExtrudedSurface,
+  LoftedSurface,
+  RevolvedSurface,
+  SweptSurface,
+  acdb_modeler_geometry,
+  acdb_3dsolid,
+  acdb_surface,
+  acdb_extruded_surface,
+  acdb_lofted_surface,
+  acdb_revolved_surface,
+  acdb_swept_surface,
+  tags2textlines,
+  textlines2tags,
+} from "./acis.js";
 export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";
 export {
   TemporaryTransformation,

@@ -13,6 +13,10 @@ import {
 import { DXF2013 } from "../../src/lldxf/const.js";
 import { Matrix44 } from "../../src/math/index.js";
 import { CopyNotSupported } from "../../src/entities/copy.js";
+import {
+  supportsVirtualEntities,
+  virtualEntities,
+} from "../../src/protocols.js";
 
 let proxy: ACADProxyEntity;
 
@@ -45,16 +49,12 @@ const EXPECTED_VIRTUAL_ENTITY_TYPES = [
   "POLYLINE",
 ];
 
-// PORT: BLOCKED — proxy-graphic decoding needs the real `ProxyGraphic`
-// (proxygraphic.ts is a phase-6 stub yielding no virtual entities). Un-skip
-// once the decoder lands.
-it.skip("virtual entities support (blocked: ProxyGraphic decoder stub)", () => {
+it("virtual entities support", () => {
   const types = [...proxy.virtualEntities()].map((e) => e.dxftype());
   expect(types).toEqual(EXPECTED_VIRTUAL_ENTITY_TYPES);
 });
 
-// PORT: BLOCKED — proxy-graphic decoding (see above).
-it.skip("virtual sub entities source tracking (blocked: ProxyGraphic decoder stub)", () => {
+it("virtual sub entities source tracking", () => {
   const result = new Set([...proxy.virtualEntities()].map((e) => e.sourceOfCopy));
   expect(result.size).toBe(1);
   expect(result.has(proxy)).toBe(true);
@@ -67,10 +67,9 @@ it("virtual entities if no proxy graphic exists", () => {
   proxy.proxyGraphic = data;
 });
 
-// PORT: BLOCKED — SupportsVirtualEntities protocol helper + proxy-graphic
-// decoding (see above).
-it.skip("supports virtual entities protocol (blocked: ProxyGraphic decoder stub)", () => {
-  const types = [...proxy.virtualEntities()].map((e) => e.dxftype());
+it("supports virtual entities protocol", () => {
+  expect(supportsVirtualEntities(proxy)).toBe(true);
+  const types = [...virtualEntities(proxy)].map((e) => e.dxftype());
   expect(types).toEqual(EXPECTED_VIRTUAL_ENTITY_TYPES);
 });
 

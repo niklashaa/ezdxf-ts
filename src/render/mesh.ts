@@ -20,6 +20,12 @@ import {
   mapboxEarcut3d,
 } from "../math/index.js";
 import type { UVec } from "../math/index.js";
+// PORT: mirrors upstream's function-local `from ezdxf.acis import api` in
+// render_3dsolid(). The render/mesh <-> acis/mesh cycle is safe under ESM live
+// bindings because these are only used at call time.
+import { bodyFromMesh } from "../acis/mesh.js";
+import { exportDxf } from "../acis/dxf.js";
+import type { DXFEntity } from "../entities/dxfentity.js";
 
 // PORT: Python `Face = Sequence[int]` — a face is a sequence of vertex indices.
 export type Face = readonly number[];
@@ -70,6 +76,7 @@ export interface GenericLayoutType {
     ): void;
   };
   addMesh(dxfattribs?: Record<string, unknown>): MeshEntityLike;
+  add3dsolid?(dxfattribs?: Record<string, unknown>): unknown;
 }
 
 /** Structural mesh source (`MeshBuilder` or a DXF `Mesh` entity). */
@@ -724,15 +731,19 @@ export class MeshBuilder {
   }
 
   /**
-   * Render mesh as `Solid3d` entity into `layout`.
-   *
-   * PORT: guarded — the ACIS module is deferred to phase 6.
+   * Render mesh as `Solid3d` entity into `layout`. Experimental: creates simple
+   * 3DSOLID entities from polyhedrons. Requires a valid DXF document for
+   * `layout` and DXF version R2000 or newer.
    */
   render3dsolid(
-    _layout: unknown,
-    _dxfattribs?: Record<string, unknown>,
-  ): never {
-    throw new Error("PORT: render_3dsolid needs ACIS, phase 6");
+    layout: GenericLayoutType,
+    dxfattribs?: Record<string, unknown>,
+  ): unknown {
+    const attribs = dxfattribs ? { ...dxfattribs } : {};
+    const solid3d = layout.add3dsolid!(attribs);
+    const body = bodyFromMesh(this);
+    exportDxf(solid3d as DXFEntity, [body]);
+    return solid3d;
   }
 
   /** Render mesh as `Face3d` entities into `layout`. */

@@ -26,6 +26,8 @@ import {
   DXFVersionError,
   DXFValueError,
   DXF2000,
+  DXF2007,
+  DXF2013,
   DXF2018,
   BYLAYER,
   HATCH_TYPE_PREDEFINED,
@@ -53,6 +55,7 @@ import type { UVec, UCS, ConstructionArc } from "./math/index.js";
 import { helix as helixPath } from "./path/shapes.js";
 import { toBsplinesAndVertices } from "./path/converter.js";
 import * as factory from "./entities/factory.js";
+import { guid } from "./tools/utils.js";
 import { ARROWS } from "./render/arrows.js";
 import {
   MultiLeaderMTextBuilder,
@@ -96,6 +99,14 @@ import type {
   Leader,
   Dimension,
   Helix,
+  Body,
+  Region,
+  Solid3d,
+  Surface,
+  ExtrudedSurface,
+  LoftedSurface,
+  RevolvedSurface,
+  SweptSurface,
 } from "./entities/index.js";
 import { DimStyleOverride } from "./entities/dimstyleoverride.js";
 import {
@@ -928,6 +939,91 @@ export class CreatorInterface {
       spline.knots = knots;
     }
     return spline;
+  }
+
+  /**
+   * Add a {@link Body} entity. (requires DXF R2000 or later)
+   * The ACIS data has to be set as SAT or SAB.
+   */
+  addBody(dxfattribs?: Record<string, unknown>): Body {
+    return this._addAcisEntity("BODY", dxfattribs) as unknown as Body;
+  }
+
+  /** Add a {@link Region} entity. (requires DXF R2000 or later) */
+  addRegion(dxfattribs?: Record<string, unknown>): Region {
+    return this._addAcisEntity("REGION", dxfattribs) as unknown as Region;
+  }
+
+  /** Add a 3DSOLID entity ({@link Solid3d}). (requires DXF R2000 or later) */
+  add3dsolid(dxfattribs?: Record<string, unknown>): Solid3d {
+    return this._addAcisEntity("3DSOLID", dxfattribs) as unknown as Solid3d;
+  }
+
+  /** Add a {@link Surface} entity. (requires DXF R2007 or later) */
+  addSurface(dxfattribs?: Record<string, unknown>): Surface {
+    if (this.dxfversion < DXF2007) {
+      throw new DXFVersionError("SURFACE requires DXF R2007 or later");
+    }
+    return this._addAcisEntity("SURFACE", dxfattribs) as unknown as Surface;
+  }
+
+  /** Add an {@link ExtrudedSurface} entity. (requires DXF R2007 or later) */
+  addExtrudedSurface(dxfattribs?: Record<string, unknown>): ExtrudedSurface {
+    if (this.dxfversion < DXF2007) {
+      throw new DXFVersionError("EXTRUDEDSURFACE requires DXF R2007 or later");
+    }
+    return this._addAcisEntity(
+      "EXTRUDEDSURFACE",
+      dxfattribs,
+    ) as unknown as ExtrudedSurface;
+  }
+
+  /** Add a {@link LoftedSurface} entity. (requires DXF R2007 or later) */
+  addLoftedSurface(dxfattribs?: Record<string, unknown>): LoftedSurface {
+    if (this.dxfversion < DXF2007) {
+      throw new DXFVersionError("LOFTEDSURFACE requires DXF R2007 or later");
+    }
+    return this._addAcisEntity(
+      "LOFTEDSURFACE",
+      dxfattribs,
+    ) as unknown as LoftedSurface;
+  }
+
+  /** Add a {@link RevolvedSurface} entity. (requires DXF R2007 or later) */
+  addRevolvedSurface(dxfattribs?: Record<string, unknown>): RevolvedSurface {
+    if (this.dxfversion < DXF2007) {
+      throw new DXFVersionError("REVOLVEDSURFACE requires DXF R2007 or later");
+    }
+    return this._addAcisEntity(
+      "REVOLVEDSURFACE",
+      dxfattribs,
+    ) as unknown as RevolvedSurface;
+  }
+
+  /** Add a {@link SweptSurface} entity. (requires DXF R2007 or later) */
+  addSweptSurface(dxfattribs?: Record<string, unknown>): SweptSurface {
+    if (this.dxfversion < DXF2007) {
+      throw new DXFVersionError("SWEPTSURFACE requires DXF R2007 or later");
+    }
+    return this._addAcisEntity(
+      "SWEPTSURFACE",
+      dxfattribs,
+    ) as unknown as SweptSurface;
+  }
+
+  private _addAcisEntity(
+    name: string,
+    dxfattribs?: Record<string, unknown>,
+  ): Body {
+    if (this.dxfversion < DXF2000) {
+      throw new DXFVersionError(`${name} requires DXF R2000 or later`);
+    }
+    const attribs = { ...(dxfattribs ?? {}) };
+    if (this.dxfversion >= DXF2013) {
+      if (!("flags" in attribs)) attribs["flags"] = 1;
+      if (!("uid" in attribs)) attribs["uid"] = guid();
+    }
+    return this.newEntity(name, attribs) as unknown as Body;
   }
 
   /** Add a {@link Hatch} entity. (requires DXF R2000) */

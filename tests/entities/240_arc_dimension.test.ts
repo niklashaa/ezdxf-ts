@@ -4,7 +4,7 @@
 import { it, expect, beforeAll } from "vitest";
 import { options } from "../../src/options.js";
 import { ArcDimension } from "../../src/entities/dimension.js";
-import { DXF2013, DXF2018 } from "../../src/lldxf/const.js";
+import { DXF2010, DXF2013, DXF2018 } from "../../src/lldxf/const.js";
 import { TagCollector } from "../../src/lldxf/tagwriter.js";
 
 // PORT: `ezdxf.options.preserve_proxy_graphics()` — keep proxy graphics on load
@@ -18,19 +18,33 @@ function arcdim(): ArcDimension {
   return ArcDimension.fromText(ARC_DIM) as ArcDimension;
 }
 
-// PORT: `loadProxyGraphic` is a phase-6 no-op stub, so `proxy_graphic` is never
-// populated on load.
-it.skip("test load arc dimension — needs ProxyGraphic loader (phase 6)", () => {});
+it("test load arc dimension", () => {
+  const dim = arcdim();
+  expect(dim.proxyGraphic).not.toBe(undefined);
+  expect(dim.proxyGraphic!.length).toBe(968);
+});
 
 it("test dimtype is 8 for R2018", () => {
   expect(arcdim().dimtype).toBe(8);
 });
 
-// PORT: `exportProxyGraphic` is a phase-6 no-op stub, so no 92/160 length tag is
-// written (and nothing is loaded to write anyway).
-it.skip("test export proxy graphic R2010 — needs ProxyGraphic export (phase 6)", () => {});
+it("test export proxy graphic R2010", () => {
+  const tagwriter = new TagCollector(DXF2010);
+  arcdim().exportDxf(tagwriter);
+  // Expected group code 92 for proxy graphic length tag (< DXF R2013).
+  expect(
+    tagwriter.tags.some((t) => t.code === 92 && t.value === 968),
+  ).toBe(true);
+});
 
-it.skip("test export proxy graphic R2013 — needs ProxyGraphic export (phase 6)", () => {});
+it("test export proxy graphic R2013", () => {
+  const tagwriter = new TagCollector(DXF2013);
+  arcdim().exportDxf(tagwriter);
+  // Expected group code 160 for proxy graphic length tag (>= DXF R2013).
+  expect(
+    tagwriter.tags.some((t) => t.code === 160 && t.value === 968),
+  ).toBe(true);
+});
 
 it("test export dimtype R2013", () => {
   const tagwriter = new TagCollector(DXF2013);

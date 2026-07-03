@@ -256,9 +256,10 @@ export class DXFGraphic extends DXFEntity {
       } else {
         code = 160;
       }
-      this.proxyGraphic = loadProxyGraphic(processor.subclasses[r12 ? 0 : 1]!, {
-        lengthCode: code,
-      });
+      this.proxyGraphic = loadProxyGraphic(
+        processor.subclasses[r12 ? 0 : 1]!,
+        code,
+      );
     }
     processor.fastLoadDxfattribs(dxf, acdb_entity_group_codes, 1);
     return dxf;

@@ -42,8 +42,20 @@ and unit-verified against a no-setup document (dimstyle falls back to
 ~208 skipped `it`s remain. By blocker:
 
 ### Phase 6 (root modules / addons not yet ported)
-- ProxyGraphic decoder+export (~8): 240_arc_dimension (load + export R2010/R2013),
-  252_acad_proxy_entity, virtual-entities-via-proxygraphic cases.
+- ~~ProxyGraphic decoder+export (~8): 240_arc_dimension (load + export R2010/R2013),
+  252_acad_proxy_entity, virtual-entities-via-proxygraphic cases.~~ RESOLVED
+  (phase 6): the real ProxyGraphic decoder/export (`src/proxygraphic.ts`) landed,
+  replacing the stub. Un-skipped: 240_arc_dimension (3), 252_acad_proxy_entity (3).
+  New tests ported: tests/entities/239_proxy_graphic (10), tests/tools/510_byte_stream
+  (5) + 511_bit_stream (13) (first exercise of ByteStream/BitStream —
+  binarydata.ts, previously untested; all correct), tests/issues/873_circle_inverted_normal
+  (2), tests/addons/812_drawing_graphic_proxy (DXFTagStorage proxy-graphic case).
+  `loadProxyGraphic` restored to the faithful positional signature
+  `(tags, lengthCode=160, dataCode=310)`; its one caller (dxfgfx.ts) updated.
+  `ProxyGraphicError` relocated to proxygraphic.ts (re-exported from
+  render/mleaderRenderer.ts for compat). STILL DEFERRED: the
+  `DXFGraphicProxy` drawing addon (ezdxf.addons.drawing.gfxproxy) — the
+  `TestDXFGraphicProxy` class in test_812 stays skipped.
 - ~~Auditor (~5): 215_dimension audit cases, 408_objects_section `_Sanitizer`
   cases.~~ RESOLVED (phase 6): the real `Auditor` (`src/audit.ts`), `recover.ts`
   and the OBJECTS `_Sanitizer` (`sections/objects.ts` `reorg`) landed. Un-skipped:
@@ -51,11 +63,69 @@ and unit-verified against a no-setup document (dimstyle falls back to
   116_dictionary (4). Also wired `Drawing.audit`/`validate`, `GroupCollection.audit`,
   and fixed `Layer.audit` to the real Auditor contract. 228_mesh / 237_mline /
   246_spline_audit now use the real `Auditor` instead of an in-file mock.
-- ACIS `add_body`/Body/Surface (~4): 252, add_acis-entity cases.
+- ~~ACIS `add_body`/Body/Surface (~4): 252, add_acis-entity cases.~~ RESOLVED
+  (phase 6): full ACIS subsystem ported — `src/acis/` (const, hdr, abstract, sat,
+  sab, entities, mesh, dbg, cache, dxf, api) and the ACIS container DXF entities
+  `src/entities/acis.ts` (BODY/REGION/3DSOLID/SURFACE + Extruded/Lofted/Revolved/
+  Swept surfaces). graphicsfactory `addBody`/`addRegion`/`add3dsolid`/`addSurface`/
+  `add{Extruded,Lofted,Revolved,Swept}Surface` wired; `MeshBuilder.render3dsolid`
+  now uses the ACIS backend. Un-skipped: 537_transform ACIS temp-transform,
+  703_mesh_builder `render 3dsolid`. New tests: 529 (SAT), 530 (SAB, DataView
+  binary), 531 (entity model), 532 (mesh + debugger), 545 (cache), 232a/b/c (DXF
+  entities). STILL SKIPPED: 532 `body_from_menger_sponge_is_manifold` needs the
+  `MengerSponge` addon (not ported). PORT deviations: `AcisCache.hashData` is a
+  portable FNV hash (CPython `hash()` is process-random); `entity.entities()`
+  mirrors Python `vars(self)` via own-enumerable-property iteration filtered to
+  real (non-NONE) AcisEntity values.
 - ~~`ezdxf.protocols` SupportsVirtualEntities protocol (1).~~ RESOLVED (phase 6):
   `src/protocols.ts` landed; un-skipped both 212_insert protocol cases.
-- Real TTF/SHX font metrics (2): 514_text `text to primitive` (MonospaceFont shim
-  gives coarse widths), TestIsTextVerticalStacked.
+- ~~Real TTF/SHX font metrics (2): 514_text `text to primitive` (MonospaceFont
+  shim gives coarse widths), TestIsTextVerticalStacked.~~ RESOLVED (phase 6): the
+  full font machinery landed in `src/fonts` + `src/npshapes.ts`:
+  - `npshapes.ts` (`NumpyPath2d`/`NumpyPoints2d`/`NumpyPoints3d` = `GlyphPath`),
+    `fonts/glyphs.ts`, `fonts/ttfParser.ts` (hand-written DataView TTF table
+    reader: head/hhea/hmtx/cmap/name/OS2/glyf+loca — simple AND composite glyph
+    OUTLINES, not metrics-only), `fonts/ttfonts.ts` (`TTFontRenderer`),
+    `fonts/fontManager.ts` (registry), `fonts/shapefile.ts` (SHX/SHP parser +
+    stroke renderer), `fonts/lff.ts` (LibreCAD fonts), and the real
+    `fonts/fonts.ts` (`TrueTypeFont`/`ShapeFileFont`/`LibreCadFont`, full
+    `make_font` resolution).
+  - Tests: 539_npshapes (51), 533_shapefiles (34, incl. exact bezier ctrl-pts),
+    540_lff (6), 515a_fonts_truetype (44, real DejaVu/Liberation/OpenSans/Noto
+    outlines), 515b/515c (FontManager→ShapeFileFont/LibreCadFont integration).
+  - BROWSER DESIGN: no filesystem. Fonts are REGISTERED as binary data via
+    `fonts.registerFont(name, data)` / `FontManager.registerFont`, replacing
+    upstream's OS font-dir scanning. Tests register `upstream/fonts/*` via
+    node:fs (`tests/fonts/sut.ts`). With nothing registered, `make_font` still
+    falls back to `MonospaceFont` — so all pre-existing consumers/tests are
+    unchanged. NOT ported: CFF/CFF2 outlines (OTF parses metrics+name only, empty
+    outlines), `kern` table (ezdxf default kerning=False), filesystem cache
+    dump/load, `sideload_ttf`.
+  - 515b/515c upstream tests that need Autodesk `txt.shx`/`standard.lff` (not
+    shipped in the repo) stay skipped exactly as upstream CI; the shipped
+    strokefonts (iso3098) exercise the same integration path.
+  - REMAINING (owned by text.ts/textSize consumers, not fonts): 514_text
+    `text to primitive`, TestIsTextVerticalStacked, and 523_text_size's 5
+    `needs real font metrics` skips can now un-skip by registering DejaVuSans in
+    those tests (`fonts.registerFont("DejaVuSans.ttf", <bytes>)`) and using
+    `makeFont("DejaVuSans.ttf", …)` instead of the MonospaceFont default.
+- ~~Text layout engine / MTEXT sizing (phase 6).~~ RESOLVED (phase 6): ported
+  `tools/text_layout.py -> src/tools/textLayout.ts` (full column/paragraph/line
+  layout engine), `tools/text_size.py -> src/tools/textSize.ts`
+  (`text_size`/`mtext_size`/`WordSizeDetector`), and
+  `render/abstract_mtext_renderer.py -> src/render/abstractMtextRenderer.ts`.
+  Wired the `mleaderRenderer.ts` `mtextSize` stub to `textSize.mtextSize`.
+  517_text_layout ported in full (114 tests, 0 skips). 523_text_size: 16 run,
+  5 `it.skip("needs real font metrics")` — the metric-exact cases
+  (`test_support_for_text_size`, `test_mtext_size_of_a_single_char`,
+  `test_mtext_size_of_a_string`, `test_mtext_size_of_2_lines` ×2) assert real
+  DejaVuSans glyph advances (e.g. 1.8794… for "X") that the MonospaceFont shim
+  cannot reproduce; they should un-skip once real TTF metrics land in
+  `src/fonts`. PORT deviations: `estimate_mtext_extents` is inlined in
+  abstractMtextRenderer (it imports the MText entity, so it cannot live in
+  tools/text.ts without a circular import — same pattern as mleaderRenderer);
+  `get_font`/`get_entity_font_face` use structural face resolution because the
+  shim's `makeFont` ignores the font-file name (measurement is face-independent).
 - Addons: SierpinskyPyramid vertex-merger (3), matplotlib/qpainter path tools.
 
 ### Permanent (CPython-only semantics, never portable)
@@ -189,7 +259,12 @@ New skips introduced (upstream tests that hit phase-5 gaps, not xref gaps):
 
 - src/lldxf/tagger.ts: binaryTagsLoader (no upstream test at this pin), jsonTagLoader (covered by 058)
 - src/lldxf/tags.ts: xdataList/getNamedListFromXdata family (upstream tests live in higher-level suites)
-- src/tools/binarydata.ts: ByteStream/BitStream (exercised by proxygraphic/dwg-adjacent tests, later phases)
+- ~~src/tools/binarydata.ts: ByteStream/BitStream (exercised by proxygraphic/dwg-adjacent tests, later phases)~~
+  COVERED (phase 6): tests/tools/510_byte_stream + 511_bit_stream port upstream
+  test_510/test_511 directly; ProxyGraphic decoder (239/873/812) exercises the
+  BitStream lwpolyline path (read_bit_short/long/double/default, read_raw_double)
+  and ByteStream read_vertex/read_struct/read_padded_(unicode_)string end to end.
+  No bugs found in either class.
 
 ## Upstream defects/quirks found (do NOT "fix" silently)
 

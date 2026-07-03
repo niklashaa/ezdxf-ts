@@ -67,9 +67,19 @@ describe("TestInplaceMethod", () => {
     expect(log.at(0).error).toBe(transform.Error.TRANSFORMATION_NOT_SUPPORTED);
   });
 
-  // PORT: needs ACIS `add_body()` (BODY entity + temporary transformation),
-  // a phase-6 module.
-  it.skip("test acis entities (needs ACIS add_body, phase 6)", () => {});
+  it("test acis entities", () => {
+    // new in v1.3.0: ACIS entities support a temporary transformation stored by
+    // ezdxf and applied before export.
+    const msp = new VirtualLayout();
+    const body = msp.addBody(); // ACIS entity
+    const m = Matrix44.translate(1, 2, 3);
+    const log = transform.inplace(msp as unknown as Iterable<DXFGraphic>, m);
+    expect(log.length).toBe(0);
+
+    const m2 = body.temporaryTransformation().getMatrix()!;
+    const v: [number, number, number] = [3, 2, 1];
+    expect(m.transform(v).isclose(m2.transform(v))).toBe(true);
+  });
 });
 
 describe("TestConvenientFunctions", () => {

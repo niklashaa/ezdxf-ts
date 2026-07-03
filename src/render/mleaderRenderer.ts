@@ -8,9 +8,10 @@
 // ============================================================================
 // PORT NOTES
 // ----------------------------------------------------------------------------
-// * `ProxyGraphicError` is defined and exported here — the phase-6
-//   proxygraphic.ts stub does not export it yet; MultiLeader.__virtualEntities__
-//   imports it from this module.
+// * `ProxyGraphicError` is re-exported here from `proxygraphic.ts` (its real
+//   home). `MultiLeader.__virtualEntities__` imports it from this module; the
+//   re-export keeps that path working while unifying the error identity with
+//   the one `ProxyGraphic.__virtualEntities__` throws.
 // * `text_size.estimate_mtext_extents` is not ported (the `text_size` module
 //   depends on the phase-6 abstract_mtext_renderer). The upstream
 //   `tools/text.py:estimate_mtext_extents` logic only needs the (ported) fonts
@@ -39,7 +40,7 @@ import type { UVec } from "../math/index.js";
 import * as factory from "../entities/factory.js";
 import { DXFError } from "../lldxf/const.js";
 import { DEFAULT_TTF, LINEWEIGHT_BYBLOCK } from "../lldxf/const.js";
-import { ProxyGraphic } from "../proxygraphic.js";
+import { ProxyGraphic, ProxyGraphicError } from "../proxygraphic.js";
 import { ARROWS, arrowLength } from "./arrows.js";
 import {
   estimateMtextContentExtents,
@@ -48,6 +49,7 @@ import {
   type AbstractFont,
 } from "../tools/text.js";
 import { makeFont } from "../fonts/fonts.js";
+import { mtextSize as textSizeMtextSize } from "../tools/textSize.js";
 import * as bbox from "../bboxRoot.js";
 import {
   AttribData,
@@ -75,9 +77,9 @@ const logger = {
   error(_msg: string): void {},
 };
 
-// PORT: mirrors `ezdxf.proxygraphic.ProxyGraphicError` (phase-6); defined here
-// until proxygraphic.ts exports it.
-export class ProxyGraphicError extends DXFError {}
+// PORT: `ProxyGraphicError`'s real home is `proxygraphic.ts`; re-exported here
+// for the callers (`mleader.ts`) that import it from this module.
+export { ProxyGraphicError };
 
 // PORT: minimal structural view of the `Drawing` surface the render engine and
 // builders reach into (avoids a Drawing import cycle).
@@ -390,11 +392,10 @@ function estimateMtextExtents(mtext: MText): [number, number] {
   );
 }
 
-// PORT: `text_size.mtext_size` — needs the phase-6 text-layout engine. Only
-// reached for MTEXT content with inline formatting codes; no ported test hits
-// this path.
-function mtextSize(_mtext: MText): { total_width: number; total_height: number } {
-  throw new Error("mtext_size: needs the text layout engine (phase 6)");
+// Wired to the ported text-layout engine (`text_size.mtext_size`). Only reached
+// for MTEXT content with inline formatting codes.
+function mtextSize(mtext: MText): { totalWidth: number; totalHeight: number } {
+  return textSizeMtextSize(mtext);
 }
 
 function getInsert(entity: MultiLeader): Vec3 {
@@ -1449,8 +1450,8 @@ export class MultiLeaderMTextBuilder extends MultiLeaderBuilder {
     const entity = makeMtext(this._multileader);
     if (hasInlineFormattingCodes(entity.text)) {
       const size = mtextSize(entity);
-      width = size.total_width;
-      height = size.total_height;
+      width = size.totalWidth;
+      height = size.totalHeight;
     } else {
       [width, height] = estimateMtextExtents(entity);
     }

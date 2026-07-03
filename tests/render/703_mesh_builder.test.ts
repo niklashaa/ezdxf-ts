@@ -26,6 +26,8 @@ import {
   volume6,
 } from "../../src/render/mesh.js";
 import { VirtualLayout } from "../../src/layouts/index.js";
+import { new as newDoc } from "../../src/filemanagement.js";
+import { DXF2000 } from "../../src/lldxf/const.js";
 
 function reversed(face: readonly number[]): number[] {
   return [...face].reverse();
@@ -369,7 +371,14 @@ it("render polyface", () => {
   );
 });
 
-it.skip("render 3dsolid — needs ACIS backend, phase 6", () => {});
+it("render 3dsolid", () => {
+  // A valid DXF document is required!
+  const doc = newDoc(DXF2000);
+  const msp = doc.modelspace();
+  const cube = forms.cube();
+  const solid3d = cube.render3dsolid(msp) as { dxftype(): string };
+  expect(solid3d.dxftype()).toBe("3DSOLID");
+});
 
 it("from polymesh", () => {
   const msp = new VirtualLayout();
