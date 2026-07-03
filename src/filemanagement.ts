@@ -15,6 +15,7 @@
 import { DXF2013 } from "./lldxf/const.js";
 import { Drawing, decodeBase64 } from "./document.js";
 import { binaryTagsLoader } from "./lldxf/tagger.js";
+import { setupDrawing } from "./tools/standards.js";
 
 /**
  * Create a new `Drawing` from scratch. `dxfversion` can be the official DXF
@@ -22,7 +23,7 @@ import { binaryTagsLoader } from "./lldxf/tagger.js";
  *
  * @param dxfversion DXF version specifier, default "AC1027" (R2013)
  * @param opts.setup default styles/linetypes — `false` for none (default);
- *   `true` (or a topic list) needs `ezdxf.tools.standards` and throws (phase 5)
+ *   `true`/`"all"` sets up everything, or pass a topic list (see `setupDrawing`)
  * @param opts.units document and modelspace units, default 6 (meters)
  */
 export function newDoc(
@@ -38,7 +39,7 @@ export function newDoc(
     [1, 2, 3, 8, 9, 10].includes(units) ? 0 : 1,
   );
   if (setup) {
-    throw new Error("PORT: setup=true needs tools/standards, phase 5");
+    setupDrawing(doc, setup);
   }
   return doc;
 }

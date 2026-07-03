@@ -639,28 +639,6 @@ export function sort_projected_points(
   return projected_vectors.map(([, p]) => p);
 }
 
-// PORT: `multi_point_linear_dimension` drives `layout.add_linear_dim`, a
-// graphics-factory method not ported yet (W-F3). It is kept faithful for API
-// completeness; the `layout`/`style` shapes are described by the structural
-// interfaces below so this compiles without the GF method existing.
-interface MultiPointLayout {
-  add_linear_dim(
-    base: Vec3,
-    p1: Vec3,
-    p2: Vec3,
-    opts: {
-      angle: number;
-      dimstyle: string;
-      override: Record<string, unknown>;
-      dxfattribs: unknown;
-    },
-  ): MultiPointStyle;
-}
-interface MultiPointStyle {
-  get_arrow_names(): [string, string];
-  render(ucs: UCS | null | undefined, opts: { discard: boolean }): LinearDimension;
-}
-
 /**
  * Creates multiple DIMENSION entities for each point pair in `points`.
  * Measurement points will be sorted by appearance on the dimension line vector.
@@ -677,11 +655,12 @@ export function multi_point_linear_dimension(
   dxfattribs: unknown = null,
   discard = false,
 ): void {
-  const layout_ = layout as unknown as MultiPointLayout;
-
-  const suppress_arrow1 = (dimstyle_override: MultiPointStyle): boolean => {
+  const suppress_arrow1 = (dimstyle_override: DimStyleOverride): boolean => {
+    // PORT: upstream also tests `arrow_name1 is None`; the ported
+    // get_arrow_names() always returns strings (blank arrow = ""), so only the
+    // CAN_SUPPRESS_ARROW1 membership branch can fire here.
     const [arrow_name1] = dimstyle_override.get_arrow_names();
-    if (arrow_name1 === null || CAN_SUPPRESS_ARROW1.has(arrow_name1)) {
+    if (CAN_SUPPRESS_ARROW1.has(arrow_name1)) {
       return true;
     } else {
       return false;
@@ -710,17 +689,17 @@ export function multi_point_linear_dimension(
       _override["suppress_arrow1"] = _suppress_arrow1;
     }
 
-    const style = layout_.add_linear_dim(new Vec3(base_), new Vec3(p1), new Vec3(p2), {
+    const style = layout.addLinearDim(new Vec3(base_), new Vec3(p1), new Vec3(p2), {
       angle,
       dimstyle,
       override: _override,
-      dxfattribs,
+      dxfattribs: dxfattribs as Record<string, unknown>,
     });
     if (first_run) {
       _suppress_arrow1 = suppress_arrow1(style);
     }
 
-    const renderer = style.render(ucs, { discard });
+    const renderer = style.render(ucs ?? undefined, discard) as LinearDimension;
     if (renderer.measurement.is_wide_text) {
       // after wide text switch moving direction
       if (move_wide_text === 1) {

@@ -27,11 +27,8 @@ import { UCS } from "../../src/math/ucs.js";
 import { DIM_LINEAR, DIM_BLOCK_EXCLUSIVE } from "../../src/lldxf/const.js";
 import { DimStyleOverride } from "../../src/entities/dimstyleoverride.js";
 import { LinearDimension } from "../../src/render/dimLinear.js";
+import { compile_mtext } from "../../src/render/dimBase.js";
 import type { Dimension } from "../../src/entities/dimension.js";
-
-const NEEDS_SETUP =
-  "needs EZDXF DIMSTYLE from setup=True (ezdxf.tools.standards, phase 5); " +
-  "tolerance oracles covered in 704b_dim_base.test.ts";
 
 // --- test helpers replicating GraphicsFactory.add_linear_dim + DimStyleOverride.render ---
 
@@ -97,12 +94,95 @@ function renderDim(
   return renderer;
 }
 
-// --- tolerance / limits cases: require the EZDXF DIMSTYLE (setup=True) ---
+// --- tolerance / limits cases: require the EZDXF DIMSTYLE (setup="all") ---
 
 describe("render linear dimension", () => {
-  it.skip(`linear dimension with one tolerance — ${NEEDS_SETUP}`, () => {});
-  it.skip(`linear dimension with two tolerances — ${NEEDS_SETUP}`, () => {});
-  it.skip(`linear dimension with limits — ${NEEDS_SETUP}`, () => {});
+  // upstream: @pytest.fixture(scope="module") def dwg() -> ezdxf.new("R2007", setup=True)
+  let dwg: Drawing;
+  beforeAll(() => {
+    dwg = newDoc("R2007", { setup: "all" });
+  });
+
+  // test_linear_dimension_with_one_tolerance
+  it("linear dimension with one tolerance", () => {
+    const msp = dwg.modelspace();
+    const dimline = msp.addLinearDim([0, 10], [0, 0], [100, 0]);
+    const override = {
+      dimlfac: 1,
+      dimtol: 1,
+      dimtfac: 0.5,
+      dimtolj: 0,
+      dimtp: 0.01,
+      dimtm: 0.01,
+    };
+    const style = new DimStyleOverride(
+      dimline.dimension,
+      new Map(Object.entries(override)),
+    );
+    const renderer = new LinearDimension(dimline.dimension, null, style);
+    expect(renderer.measurement.text).toBe("100");
+    expect(renderer.measurement.decimal_separator).toBe(".");
+    expect(renderer.tol.decimal_places).toBe(2); // default value
+    expect(renderer.tol.text).toBe("±0.01");
+    expect(renderer.tol.valign).toBe(0);
+    expect(compile_mtext(renderer.measurement, renderer.tol)).toBe(
+      "\\A0;100{\\H0.50x;±0.01}",
+    );
+  });
+
+  // test_linear_dimension_with_two_tolerances
+  it("linear dimension with two tolerances", () => {
+    const msp = dwg.modelspace();
+    const dimline = msp.addLinearDim([0, 10], [0, 0], [101, 0]);
+    const override = {
+      dimlfac: 1,
+      dimtol: 1,
+      dimtfac: 0.5,
+      dimtolj: 1,
+      dimtp: 0.02,
+      dimtm: 0.03,
+    };
+    const style = new DimStyleOverride(
+      dimline.dimension,
+      new Map(Object.entries(override)),
+    );
+    const renderer = new LinearDimension(dimline.dimension, null, style);
+    expect(renderer.measurement.text).toBe("101");
+    expect(renderer.measurement.decimal_separator).toBe(".");
+    expect(renderer.tol.decimal_places).toBe(2); // default value
+    expect(renderer.tol.text_upper).toBe("+0.02");
+    expect(renderer.tol.text_lower).toBe("-0.03");
+    expect(renderer.tol.valign).toBe(1);
+    expect(compile_mtext(renderer.measurement, renderer.tol)).toBe(
+      "\\A1;101{\\H0.50x;\\S+0.02^ -0.03;}",
+    );
+  });
+
+  // test_linear_dimension_with_limits
+  it("linear dimension with limits", () => {
+    const msp = dwg.modelspace();
+    const dimline = msp.addLinearDim([0, 10], [0, 0], [101, 0]);
+    const override = {
+      dimlfac: 1,
+      dimlim: 1,
+      dimtfac: 0.5,
+      dimtp: 0.02,
+      dimtm: 0.03,
+    };
+    const style = new DimStyleOverride(
+      dimline.dimension,
+      new Map(Object.entries(override)),
+    );
+    const renderer = new LinearDimension(dimline.dimension, null, style);
+    expect(renderer.measurement.text).toBe("101");
+    expect(renderer.measurement.decimal_separator).toBe(".");
+    expect(renderer.tol.decimal_places).toBe(2); // default value
+    expect(renderer.tol.text_upper).toBe("101.02");
+    expect(renderer.tol.text_lower).toBe("100.97");
+    expect(compile_mtext(renderer.measurement, renderer.tol)).toBe(
+      "{\\H0.50x;\\S101.02^ 100.97;}",
+    );
+  });
 
   // test_dimension_insert_attribute_translates_the_block_content
   it("dimension insert attribute translates the block content", () => {

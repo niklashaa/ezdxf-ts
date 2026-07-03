@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import { VisualStyle } from "../../src/entities/visualstyle.js";
 import { ENTITY_CLASSES } from "../../src/entities/factory.js";
 import { new as newDoc } from "../../src/filemanagement.js";
+import { setupVisualStyles } from "../../src/tools/standards.js";
 import { TagCollector, basicTagsFromText } from "../../src/lldxf/tagwriter.js";
 
 describe("VisualStyle", () => {
@@ -19,9 +20,17 @@ describe("VisualStyle", () => {
     expect(vstyle.dxf.style_type).toBe(7);
   });
 
-  // PORT: upstream `setup_visual_styles(doc)` lives in `ezdxf.tools.standards`,
-  // which is not ported yet; skip until it lands.
-  it.skip("setup standard visual styles (needs ezdxf.tools.standards)", () => {});
+  // test_setup_standard_visual_styles
+  it("setup standard visual styles", () => {
+    const doc = newDoc("R2007");
+    setupVisualStyles(doc);
+    const styles = doc.rootdict.at("ACAD_VISUALSTYLE") as unknown as {
+      length: number;
+      has(key: string): boolean;
+    };
+    expect(styles.length).toBe(25);
+    expect(styles.has("Wireframe")).toBe(true);
+  });
 
   // PORT: hand-written round-trip test, no upstream equivalent — upstream only
   // exercises VISUALSTYLE through `doc.objects.new_entity` and the standards

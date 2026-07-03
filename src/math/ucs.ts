@@ -478,7 +478,11 @@ export class PassTroughUCS extends UCS {
   }
 
   override toWcs(point: UVec): Vec3 {
-    return new Vec3(point);
+    // PORT: upstream is a pure pass-through returning the point unchanged,
+    // including a null/undefined "unset" point3d (e.g. an unset `text_midpoint`
+    // round-tripped by DimensionRenderer.transform_ucs_to_wcs). Preserve that so
+    // callers do not crash where upstream simply returns None.
+    return (point == null ? point : new Vec3(point)) as Vec3;
   }
 
   override *pointsToWcs(points: Iterable<UVec>): IterableIterator<Vec3> {
@@ -488,7 +492,8 @@ export class PassTroughUCS extends UCS {
   }
 
   override toOcs(point: UVec): Vec3 {
-    return new Vec3(point);
+    // PORT: pure pass-through, see `toWcs` above.
+    return (point == null ? point : new Vec3(point)) as Vec3;
   }
 
   override *pointsToOcs(points: Iterable<UVec>): IterableIterator<Vec3> {

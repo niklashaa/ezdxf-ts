@@ -79,9 +79,35 @@ it("count class instances — zero before any instances exist", async () => {
   expect(instanceCount("RASTERVARIABLES")).toBe(0);
 });
 
-// PORT: the instance-counter increment path needs the IMAGE / IMAGEDEF entities
-// and doc.add_image_def / msp.add_image (phase 5).
-it.skip("count class instances — increments after add_image (needs IMAGE, phase 5)", () => {});
+// DEFERRED sweep (phase 5): IMAGE / IMAGEDEF entities and doc.addImageDef /
+// msp.addImage now exist, so the increment path is ported for real.
+it("count class instances — increments after add_image", async () => {
+  const { new: newDoc } = await import("../../src/filemanagement.js");
+  const doc = newDoc("R2004");
+  const instanceCount = (name: string): number =>
+    doc.classes.get(name).dxf.instance_count as number;
+
+  doc.classes.addClass("IMAGE");
+  doc.classes.addClass("IMAGEDEF");
+  doc.classes.addClass("IMAGEDEF_REACTOR");
+  doc.classes.addClass("RASTERVARIABLES");
+
+  doc.classes.updateInstanceCounters();
+  expect(instanceCount("IMAGE")).toBe(0);
+  expect(instanceCount("IMAGEDEF")).toBe(0);
+  expect(instanceCount("IMAGEDEF_REACTOR")).toBe(0);
+  expect(instanceCount("RASTERVARIABLES")).toBe(0);
+
+  const imageDef = doc.addImageDef("test", [400, 400]);
+  const msp = doc.modelspace();
+  msp.addImage(imageDef, [0, 0], [10, 10]);
+
+  doc.classes.updateInstanceCounters();
+  expect(instanceCount("IMAGE")).toBe(1);
+  expect(instanceCount("IMAGEDEF")).toBe(1);
+  expect(instanceCount("IMAGEDEF_REACTOR")).toBe(1);
+  expect(instanceCount("RASTERVARIABLES")).toBe(1);
+});
 
 const EMPTYSEC = `  0
 SECTION

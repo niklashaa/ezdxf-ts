@@ -10,6 +10,7 @@ import { new as newDoc } from "../../src/filemanagement.js";
 import type { Modelspace } from "../../src/layouts/layout.js";
 import { DXFTagStorage, Line } from "../../src/entities/index.js";
 import { DXFTypeError } from "../../src/lldxf/const.js";
+import type { Vec3 } from "../../src/math/vector.js";
 
 const ALIEN_ENTITY = `0
 POINT
@@ -33,8 +34,42 @@ describe("add graphic entities to a layout", () => {
     msp = newDoc().modelspace();
   });
 
-  // PORT: needs the POLYLINE entity (phase 5).
-  it.skip("delete polyline3d (needs POLYLINE, phase 5)", () => {});
+  // DEFERRED sweep (phase 5): the POLYLINE entity now exists, so this is ported.
+  it("delete polyline3d", () => {
+    const entityCount = msp.length;
+    const db = msp.entitydb;
+    const dbCount = db.length;
+    const pline = msp.addPolyline3d([
+      [0, 0, 0],
+      [1, 2, 3],
+      [4, 5, 6],
+    ]);
+    expect(entityCount + 1).toBe(msp.length); // vertices linked to POLYLINE
+    // database gets 1x POLYLINE, 3x VERTEX and 1x SEQEND
+    expect(dbCount + 5).toBe(msp.entitydb.length);
+    expect(pline.seqend!.dxf.owner).toBe(pline.dxf.handle); // POLYLINE owns SEQEND
+    expect(pline.seqend!.dxf.handle).not.toBeNull();
+    expect(msp.doc.entitydb.has(pline.seqend!.dxf.handle as string)).toBe(true);
+
+    expect(pline.length).toBe(3);
+    expect((pline.at(0).dxf.location as Vec3).isEqual([0, 0, 0])).toBe(true);
+    expect((pline.at(1).dxf.location as Vec3).isEqual([1, 2, 3])).toBe(true);
+    expect((pline.at(2).dxf.location as Vec3).isEqual([4, 5, 6])).toBe(true);
+    expect(pline.getMode()).toBe("AcDb3dPolyline");
+    expect(pline.is3dPolyline).toBe(true);
+    expect(pline.is2dPolyline).toBe(false);
+    expect(pline.isClosed).toBe(false);
+    const points = [...pline.points()];
+    expect(points[0]!.isEqual([0, 0, 0])).toBe(true);
+    expect(points[1]!.isEqual([1, 2, 3])).toBe(true);
+    expect(points[2]!.isEqual([4, 5, 6])).toBe(true);
+
+    msp.deleteEntity(pline as never);
+    expect(entityCount).toBe(msp.length);
+
+    db.purge();
+    expect(db.length).toBe(dbCount);
+  });
 
   it("unlink unsupported graphic entity", () => {
     const size = msp.length;

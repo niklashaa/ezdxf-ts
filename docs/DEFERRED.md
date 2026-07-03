@@ -52,20 +52,36 @@ and unit-verified against a no-setup document (dimstyle falls back to
   `__getattr__` AttributeError (2), Python slicing (4). Spread across
   602/603/605_matrix44, 116_dictionary, 040_tags, 208_attrib, etc.
 
-### Phase-5 math not yet ported (curvetools / bezier helpers)
-- tests/math/630b_bezier4p_functions.test.ts (~35) + 629/632 — need
-  `cubic_bezier_bbox`, `quadratic_bezier_bbox`, `bezier_to_bspline`,
-  `split_bezier`, `quadratic_bezier_from_3p`, `intersection_ray_cubic_bezier_2d`,
-  `cubic_bezier_interpolation`, `have_bezier_curves_g1_continuity` — none of
-  which exist in src/math yet. Whole cluster is one math port.
+### Phase-5 math not yet ported (curvetools / bezier helpers) — RESOLVED
+- tests/math/630b_bezier4p_functions.test.ts: all 34 tests un-skipped and
+  passing. Audit found every function already ported (`cubic_bezier_bbox`,
+  `quadratic_bezier_bbox`, `bezier_to_bspline`, `split_bezier`,
+  `quadratic_bezier_from_3p`, `intersection_ray_cubic_bezier_2d`,
+  `cubic_bezier_interpolation`, `have_bezier_curves_g1_continuity`,
+  `quadratic_to_cubic_bezier`, `reverse_bezier_curves`) in
+  src/math/curvetools.ts + bezierInterpolation.ts — nothing was missing.
+- Residual 629/632 skips are permanent CPython-only semantics (tuple-immutability
+  TypeError, pickle), tracked under the Permanent section above — not this cluster.
 
-### Phase-5 entity/fixture stragglers (deps exist — ready to port, not done here)
-- tests/query/307_groupby.test.ts (4) — need a POLYLINE fixture (add_polyline2d).
-- 301 delete polyline3d, 312 sub-entity copy/move (2) — POLYLINE.
-- 402_classes `add_image` counter increment — IMAGE fixture.
-- 651 unit-circle path, 220 lwpolyline to-path — path converter cases.
-- table-load skips (404a/410) — `loadDxfEntities` table path.
-These are outside the dimension cluster; left for a focused entity/path sweep.
+### Phase-5 entity/fixture stragglers — RESOLVED (straggler sweep, 2026-07-03)
+- tests/query/307_groupby.test.ts (4) — ported with a real POLYLINE fixture
+  (msp.addPolyline2d). PORT: the (color, layer) tuple-key case returns a
+  value-comparable "color,layer" string because a TS Map keys arrays by
+  reference (documented in src/groupby.ts).
+- 301 delete polyline3d (1) — ported (POLYLINE now exists).
+- 312 sub-entity copy/move (2) — ported the copy/move DB behavior. PORT: each
+  upstream case ends with `audit.audit(entity, doc)` asserting no errors/fixes;
+  the top-level Auditor driver is phase 6 (Auditor bullet above), so only that
+  final sanity check is deferred, not the whole test.
+- 402_classes `add_image` counter increment (1) — ported (IMAGE/IMAGEDEF +
+  doc.addImageDef / msp.addImage exist).
+- 651 unit-circle via Circle.flattening (1) — ported (Circle entity exists);
+  unit-circle-by-path and 220 lwpolyline to-path were already un-skipped.
+
+Still open (portable, but outside this sweep's keyword scope):
+- table-load skips (404a; 410 has 3) — use `load_entities` + `table.load`; their
+  reasons cite the phase-4 `loadDxfEntities` path, now wired, so likely portable
+  in a focused table-load sweep. Not touched here.
 
 ### Historical (pre-existing notes, verify at site)
 - tests/lldxf/052_tag_writer.test.ts, 056_special_string_decoding.test.ts.
@@ -93,14 +109,17 @@ Un-skipped now that `Drawing` / `Layouts` / `BlocksSection` exist:
 - tests/entities/112a_dxfgfx.test.ts — `unlink from layout` activated.
 - tests/document/401_header_section.test.ts — `new drawing` activated.
 - tests/document/402_classes.test.ts — `count class instances` counter-reset half
-  activated; the add_image increment half stays skipped (needs IMAGE, phase 5).
+  activated; the add_image increment half now ported too (phase-5 straggler
+  sweep — IMAGE/IMAGEDEF exist).
 - tests/document/407_entity_section.test.ts — `iterate entities section` activated.
 - tests/document/312_virtual_layout.test.ts — copy/move all-to-real-layout (3)
-  activated; the two sub-entity cases stay skipped (need POLYLINE, phase 5).
+  activated; the two sub-entity cases now ported too (phase-5 straggler sweep —
+  POLYLINE exists; the trailing auditor sanity check stays deferred to phase 6).
 
-Reclassified (were "phase 4", actually phase 5):
-- tests/query/307_groupby.test.ts — the 4 Drawing-fixture cases need
-  add_polyline2d in the fixture (POLYLINE, phase 5).
+Reclassified (were "phase 4", actually phase 5) — now RESOLVED:
+- tests/query/307_groupby.test.ts — the 4 Drawing-fixture cases needed
+  add_polyline2d in the fixture (POLYLINE); ported in the 2026-07-03 straggler
+  sweep.
 
 Still deferred (need unported entities / sanitizer):
 - 308 supported-attribute select, 137 SortEntsTable, 120 textstyle-from-text,

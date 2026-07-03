@@ -506,8 +506,11 @@ export class OverrideMixin {
       throw e;
     }
     const attribs = new Map<string, unknown>();
-    const codes = (dim_style as unknown as { CODE_TO_DXF_ATTRIB: Map<number, string> })
-      .CODE_TO_DXF_ATTRIB;
+    // PORT: `CODE_TO_DXF_ATTRIB` is a class (static) attribute; Python reaches it
+    // through the instance, but in JS a static is only on the constructor.
+    const codes = (dim_style.constructor as unknown as {
+      CODE_TO_DXF_ATTRIB: Map<number, string>;
+    }).CODE_TO_DXF_ATTRIB;
     for (const [code_tag, value_tag] of take2(data)) {
       const group_code = code_tag.value as number;
       const value = value_tag.value;

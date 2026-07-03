@@ -10,6 +10,7 @@
 import { describe, it, expect, beforeEach } from "vitest";
 import { VirtualLayout } from "../../src/layouts/index.js";
 import { new as newDoc } from "../../src/filemanagement.js";
+import type { Polyline } from "../../src/entities/index.js";
 
 describe("VirtualLayout", () => {
   let layout: VirtualLayout;
@@ -86,8 +87,66 @@ describe("VirtualLayout", () => {
     expect(doc.entitydb.has(entity.dxf.handle as string)).toBe(true);
   });
 
-  // PORT: the two sub-entity cases add a POLYLINE (VERTEX/SEQEND) — needs the
-  // POLYLINE entity (phase 5).
-  it.skip("test_copy_all_sub_entities_to_a_real_layout (needs POLYLINE, phase 5)", () => {});
-  it.skip("test_move_all_sub_entities_to_a_real_layout (needs POLYLINE, phase 5)", () => {});
+  // DEFERRED sweep (phase 5): the POLYLINE entity now exists, so the copy/move
+  // sub-entity DB behavior is ported for real.
+  // PORT: upstream ends each case with `audit.audit(entity, doc)` asserting no
+  // errors/fixes; the top-level `Auditor` driver is a phase-6 module (src/audit
+  // exports only the interface), so that final sanity check is deferred.
+  it("test_copy_all_sub_entities_to_a_real_layout", () => {
+    const doc = newDoc();
+    const msp = doc.modelspace();
+    const polyline = layout.addPolyline3d([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ]);
+    const lenDb = doc.entitydb.length;
+    layout.copyAllToLayout(msp);
+    const copy = msp.at(-1) as unknown as Polyline;
+    // check copied entity
+    expect(layout.length).toBe(1); // do not remove from virtual layout
+    expect(copy).not.toBe(polyline); // POLYLINE entity should be copied
+    expect(copy.doc).toBe(doc);
+    // add 1x POLYLINE, 3x VERTEX and 1x SEQEND to entity database
+    expect(doc.entitydb.length).toBe(lenDb + 5);
+    expect(copy.dxf.handle).not.toBeNull();
+    expect(copy.dxf.owner).toBe(msp.layoutKey); // copy should have `msp` as owner
+    expect(doc.entitydb.has(copy.dxf.handle as string)).toBe(true);
+    // check VERTEX entities
+    const vertex = copy.vertices[0]!;
+    expect(vertex.doc).toBe(doc);
+    expect(doc.entitydb.has(vertex.dxf.handle as string)).toBe(true);
+    // check SEQEND
+    expect(copy.seqend!.doc).toBe(doc);
+    expect(doc.entitydb.has(copy.seqend!.dxf.handle as string)).toBe(true);
+  });
+
+  it("test_move_all_sub_entities_to_a_real_layout", () => {
+    const doc = newDoc();
+    const msp = doc.modelspace();
+    const polyline = layout.addPolyline3d([
+      [0, 0],
+      [1, 0],
+      [1, 1],
+    ]);
+    const lenDb = doc.entitydb.length;
+    layout.moveAllToLayout(msp);
+    const entity = msp.at(-1) as unknown as Polyline;
+    // check moved entity
+    expect(layout.length).toBe(0); // remove from virtual layout
+    expect(entity).toBe(polyline);
+    expect(entity.doc).toBe(doc);
+    // add 1x POLYLINE, 3x VERTEX and 1x SEQEND to entity database
+    expect(doc.entitydb.length).toBe(lenDb + 5);
+    expect(entity.dxf.handle).not.toBeNull();
+    expect(entity.dxf.owner).toBe(msp.layoutKey);
+    expect(doc.entitydb.has(entity.dxf.handle as string)).toBe(true);
+    // check VERTEX entities
+    const vertex = entity.vertices[0]!;
+    expect(vertex.doc).toBe(doc);
+    expect(doc.entitydb.has(vertex.dxf.handle as string)).toBe(true);
+    // check SEQEND
+    expect(entity.seqend!.doc).toBe(doc);
+    expect(doc.entitydb.has(entity.seqend!.dxf.handle as string)).toBe(true);
+  });
 });

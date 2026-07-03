@@ -5,6 +5,7 @@ import { describe, it, expect } from "vitest";
 import { ConstructionPolyline } from "../../src/math/polyline.js";
 import { Vec3 } from "../../src/math/vector.js";
 import { unitCircle } from "../../src/path/shapes.js";
+import { Circle } from "../../src/entities/index.js";
 
 function poly1(): ConstructionPolyline {
   return new ConstructionPolyline([
@@ -322,7 +323,15 @@ describe("TestDivide", () => {
 });
 
 describe("TestApproximationAccuracy", () => {
-  it.skip("unit circle — needs ezdxf.entities.Circle, phase 5", () => {});
+  it("unit circle", () => {
+    const circle = Circle.new({
+      dxfattribs: { center: [0, 0], radius: 1.0 },
+    }) as Circle;
+    const cp = new ConstructionPolyline(circle.flattening(0.01));
+    expect(cp.isClosed).toBe(true);
+    expect(cp.count > 20).toBe(true);
+    expect(Math.abs(cp.length - 2 * Math.PI) < 0.02).toBe(true);
+  });
 
   it("unit circle by path", () => {
     const p = unitCircle();

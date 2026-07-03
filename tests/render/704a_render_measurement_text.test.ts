@@ -2,22 +2,57 @@
 // Copyright (c) 2024 Manfred Moitzi
 // License: MIT License
 //
-// PORT: these tests exercise the dim_base `Measurement` text machinery
-// (`text_override`, dimpost/"<>" substitution) through the full render pipeline.
-// The concrete `LinearDimension` renderer is now ported (W-F2 slice 2), but the
-// expected measurement text ("300" for a 3-unit span) relies on the "EZDXF"
-// DIMSTYLE (`dimlfac=100`, `dimdsep="."`) created by `ezdxf.new("R2007",
-// setup=True)`. `setup=True` needs `ezdxf.tools.standards` (not ported — phase
-// 5), so these stay skipped. The pure `text_override`/dimpost logic is covered
-// by 704b_dim_base.test.ts (`apply_dimpost`, `format_text`).
-import { describe, it } from "vitest";
+// Exercises the dim_base `Measurement` text machinery (`text_override`,
+// dimpost/"<>" substitution) through the full render pipeline on an EZDXF
+// DIMSTYLE document created by `newDoc("R2007", { setup: true })`.
+import { describe, it, expect, beforeAll } from "vitest";
+import { new as newDoc } from "../../src/filemanagement.js";
+import type { Drawing } from "../../src/document.js";
 
-const NEEDS =
-  "needs EZDXF DIMSTYLE from setup=True (ezdxf.tools.standards, phase 5)";
+type Msp = ReturnType<Drawing["modelspace"]>;
+type Renderer = { geometry: { layout: { query(q: string): QueryLike } } };
+type QueryLike = { first: { text: string } | null; length: number };
 
 describe("render measurement text", () => {
-  it.skip(`regular measurement text [text=""] — ${NEEDS}`, () => {});
-  it.skip(`regular measurement text [text="<>"] — ${NEEDS}`, () => {});
-  it.skip(`suppress measurement text — ${NEEDS}`, () => {});
-  it.skip(`override measurement text — ${NEEDS}`, () => {});
+  // upstream: @pytest.fixture(scope="module") def msp()
+  let msp: Msp;
+  beforeAll(() => {
+    const doc = newDoc("R2007", { setup: true });
+    msp = doc.modelspace();
+  });
+
+  // test_regular_measurement_text
+  it.each(["", "<>"])("regular measurement text [text=%j]", (text) => {
+    const dim = msp.addLinearDim([0, 2], [0, 0], [3, 0]);
+    dim.set_text(text);
+
+    const block = (dim.render() as unknown as Renderer).geometry.layout;
+    const mtext = block.query("MTEXT").first;
+    expect(mtext!.text).toBe("300");
+  });
+
+  // test_suppress_measurement_text
+  it("suppress measurement text", () => {
+    const dim = msp.addLinearDim([0, 2], [0, 0], [3, 0]);
+    dim.set_text(" ");
+
+    const block = (dim.render() as unknown as Renderer).geometry.layout;
+    expect(block.query("MTEXT").length).toBe(0); // no MTEXT entity expected
+  });
+
+  // test_override_measurement_text
+  it.each([
+    ["<>", "300"],
+    ["Ø <>", "Ø 300"],
+    ["<> cm", "300 cm"],
+    ["[ <> ]", "[ 300 ]"],
+    ["<> <>", "300 <>"], // only the first "<>" will be replaced
+  ])("override measurement text [text=%j]", (text, expected) => {
+    const dim = msp.addLinearDim([0, 2], [0, 0], [3, 0]);
+    dim.set_text(text);
+
+    const block = (dim.render() as unknown as Renderer).geometry.layout;
+    const mtext = block.query("MTEXT").first;
+    expect(mtext!.text).toBe(expected);
+  });
 });
