@@ -267,7 +267,8 @@ export {
   tags2textlines,
   textlines2tags,
 } from "./acis.js";
-export { CopyNotSupported, CopyStrategy, CopySettings, default_copy } from "./copy.js";
+export { CopyNotSupported, CopyStrategy, default_copy } from "./copy.js";
+export type { CopySettings } from "./copy.js";
 export {
   TemporaryTransformation,
   TransformByBlockReference,
