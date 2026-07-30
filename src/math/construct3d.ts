@@ -13,11 +13,11 @@ import {
   Z_AXIS,
   ZeroDivisionError,
   type UVec,
-} from "./vector";
-import { Matrix44 } from "./matrix44";
-import { intersectionRayRay3d, isPointInPolygon2d } from "./construct";
-import { earcut } from "./mapboxEarcut";
-import { isClose } from "../python";
+} from "./vector.js";
+import { Matrix44 } from "./matrix44.js";
+import { intersectionRayRay3d, isPointInPolygon2d } from "./construct.js";
+import { earcut } from "./mapboxEarcut.js";
+import { isClose } from "../python.js";
 
 const PI2 = Math.PI / 2.0;
 

@@ -4,11 +4,11 @@
 // 3D construction helpers and the Plane class. numpy usage in the upstream
 // module (shoelace signed area in `isVertexOrderCcw3d`) is trivial array math
 // and is hand-rolled here.
-import { Vec3, Vec2, X_AXIS, Y_AXIS, Z_AXIS, ZeroDivisionError, } from "./vector";
-import { Matrix44 } from "./matrix44";
-import { intersectionRayRay3d, isPointInPolygon2d } from "./construct";
-import { earcut } from "./mapboxEarcut";
-import { isClose } from "../python";
+import { Vec3, Vec2, X_AXIS, Y_AXIS, Z_AXIS, ZeroDivisionError, } from "./vector.js";
+import { Matrix44 } from "./matrix44.js";
+import { intersectionRayRay3d, isPointInPolygon2d } from "./construct.js";
+import { earcut } from "./mapboxEarcut.js";
+import { isClose } from "../python.js";
 const PI2 = Math.PI / 2.0;
 // PORT: TODO dedupe — minimal local copy of `math.bbox.BoundingBox` (unported,
 // wave 4). Only the vertex-list constructor and `inside()` are needed here.

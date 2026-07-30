@@ -1,5 +1,5 @@
-import { Vec3, Vec2, type UVec } from "./vector";
-import { Matrix44 } from "./matrix44";
+import { Vec3, Vec2, type UVec } from "./vector.js";
+import { Matrix44 } from "./matrix44.js";
 /**
  * Returns `true` if sequence of vectors is a planar face.
  *
